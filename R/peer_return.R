@@ -1,9 +1,5 @@
-
-
-
 #' Return peer feedback to authors
 #'
-#'#' `peer_assign` adds files from authors' repositories to review repositories. The function creates an issue on the reviewers' repositories informing them that the review files are available and creates links to the relevant documents.
 #' `peer_return()` returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via `local_path_rating`), ii) moves completed review (if specified via `form_review`) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via `path` and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
 #'
 #' @param org Character. Name of GitHub Organization.
@@ -11,12 +7,22 @@
 #' @param path Character. File name or vector of file names to be included. Cannot be left empty.
 #' @param form_review Character. File name of reviewer feedback form (must be .Rmd document). If `NULL`, no review form will be moved back to authors' repositories.
 #' @param local_path_rating Character. Local file path of rating feedback form to be added (must be .Rmd document), defaults to `NULL`. If `NULL`, no rating form will be added to authors' repositories.
-#' @param double_blind Logical. Specifies whether review is conducted double-blind (i.e. neither reviewer nor author can identify each other), or single-blind (i.e. authors remain anonymous but reviewer identities are revealed). If `double_blind = TRUE`, reviewer folders are identified by the anonymized user IDs in the roster's `user_random` column. If `double_blind = FALSE`, reviewer folders are identified by the original user names. Defaults to `TRUE`.
+#' @param double_blind Logical. Specifies whether review is conducted double-blind (i.e. neither reviewer nor author can identify each other), or single-blind (i.e. authors remain anonymous but reviewer identities are revealed). If `double_blind = TRUE`, reviewer folders are identified by reviewer slots such as `rev1`. If `double_blind = FALSE`, reviewer folders are identified by the original user names. Defaults to `TRUE`.
 #' @param prefix Character. Common repository name prefix.
 #' @param suffix Character. Common repository name suffix.
-#' @param message Character. Commit message, defaults to "Assigning review."
+#' @param message Character. Commit message, defaults to a message describing the file.
 #' @param branch Character. Name of branch the file should be committed to. If `NULL` (the default), the repository's default branch is used.
-#' @param overwrite Logical. Whether existing files in reviewers' repositories should be overwritten, defaults to `FALSE`.
+#' @param overwrite Logical. Whether existing files in authors' repositories should be overwritten, defaults to `FALSE`.
+#'
+#' @param resume Logical. Retry an interrupted run with the same roster, files
+#'   and branch. Use only for repositories dedicated to this assignment.
+#'   A matching open or closed workflow issue skips the entire destination.
+#'   For remaining destinations, verify existing files against the intended
+#'   content before notifying students. Stop on conflicts or unreadable files.
+#'   If a return stopped after the baseline commit, a matching baseline
+#'   permits writing the remaining edits. Previously delivered edits link
+#'   to the file because the original edit commit is unknown.
+#'   This requires extra GitHub reads and cannot be combined with `overwrite`.
 #'
 #' @examples
 #' \dontrun{
@@ -33,183 +39,55 @@
 #' @export
 #'
 peer_return = function(org, roster, path, form_review = NULL, local_path_rating = NULL, double_blind = TRUE,
-                       prefix = "", suffix = "", message = NULL, branch = NULL, overwrite = FALSE) {
+                       prefix = "", suffix = "", message = NULL, branch = NULL, overwrite = FALSE,
+                       resume = FALSE) {
   ghclass::arg_is_chr(path)
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(message, form_review, local_path_rating, branch, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(overwrite)
+  ghclass::arg_is_lgl_scalar(overwrite, resume, double_blind)
 
-  prefix_review = format_rev(prefix, suffix)[['prefix_review']]
-  suffix_review = format_rev(prefix, suffix)[['suffix_review']]
-
-  rdf = peer_roster_expand(org, roster, prefix, suffix, prefix_review, suffix_review)
-
-  if (!double_blind) {
-    rev = rdf[['rev']]
-  } else {
-    rev = rdf[['rev_no']]
+  if (!length(path) || any(!nzchar(path))) cli::cli_abort("Supply at least one assignment path.")
+  tags = format_rev(prefix, suffix)
+  rdf = peer_roster_expand(org, roster, prefix, suffix, tags$prefix_review, tags$suffix_review)
+  rating = peer_local_form(local_path_rating)
+  if (anyDuplicated(c(unique(path), form_review, names(rating)))) {
+    cli::cli_abort("Assignment, review and rating files must have distinct paths.")
   }
+  title = "Returning review"
+  if (resume) {
+    pending = peer_pending_repos(rdf$repo_aut, title, "rating", overwrite)
+    if (!length(pending)) return(invisible(NULL))
+    rdf = rdf[rdf$repo_aut %in% pending, ]
+  }
+  sources = peer_files(rdf$repo_rev_review, branch)
+  out = purrr::map_dfr(unique(rdf$repo_aut), function(repo) {
+    rows = rdf[rdf$repo_aut == repo, ]
+    files = ghclass::repo_files(repo, branch = branch)
+    originals = peer_download(repo, files, path, branch, strict = resume)
+    purrr::map_dfr(seq_len(nrow(rows)), function(i) {
+      source = rows$repo_rev_review[i]
+      folder = if (double_blind) rows$rev_no[i] else rows$rev[i]
+      source_files = sources[[source]]
+      author = rows$aut_random[i]
+      # Matching blob IDs let us reuse the author's bytes without a second download.
+      paths = names(originals)
+      original_sha = files[["sha"]][match(paths, files[["path"]])]
+      review_sha = source_files[["sha"]][match(paste0(author, "/", paths), source_files[["path"]])]
+      same = paths[which(original_sha == review_sha)]
+      feedback = c(originals[same], peer_download(
+        source, source_files, c(setdiff(paths, same), form_review), branch, author, strict = resume
+      ))
+      if (!length(feedback)) return(NULL)
+      edits = peer_upload(repo, files, folder, feedback[intersect(names(feedback), path)],
+                          "assignment", message, branch, overwrite, originals, resume)
+      review = peer_upload(repo, files, folder, feedback[intersect(names(feedback), form_review)],
+                           "review", message, branch, overwrite, resume = resume)
+      blank = peer_upload(repo, files, folder, rating, "rating", message, branch,
+                          overwrite, resume = resume)
+      rbind(edits, review, blank)
+    })
+  })
 
-  # Contents of blank rating form from local file
-  content_rating = local_path_content_grab(local_path_rating)
-
-  # Take snapshot of reviewers' review repos
-  repo_rev_og = unique(rdf[['repo_rev_review']])
-  repo_files_rev_og = purrr::map(repo_rev_og, ~ ghclass::repo_files(.x, branch = branch))
-
-  # Take snapshot of authors' repos
-  repo_aut_og = unique(rdf[['repo_aut']])
-  repo_files_aut_og = purrr::map(repo_aut_og, ~ ghclass::repo_files(.x, branch = branch))
-
-  # get original content
-  content_og = purrr::map(
-    seq_along(repo_aut_og),
-    function(a) {
-      repo_path_content_grab(
-        repo = repo_aut_og[a],
-        path = path,
-        repo_files = repo_files_aut_og[[a]],
-        branch = branch
-      )
-    }
-  )
-
-  # The `purrr::map_dfr` statement below goes through multiple steps in the
-  # return review process: add rating forms (if applicable), copy authors'
-  # original content into reviewer-specific folders on authors' repositories
-  # (to create a difference view on GitHub for the author), copy select
-  # assignment files from reviewer to author repositores, copy completed review
-  # forms from reviewer to author repositores, and create an issue for the author.
-  # We keep all the steps in a single iteration over author repositories
-  # in order to reduce calls to the GitHub API, which are limited to 5000
-  # per hour.
-  out = purrr::map_dfr(
-    seq_len(nrow(rdf)),
-    function(x) {
-      repo_aut = rdf[['repo_aut']][x]
-      n_a = which(repo_aut_og == repo_aut)
-      repo_files_aut = repo_files_aut_og[[n_a]]
-
-      repo_rev = rdf[['repo_rev_review']][x]
-      n_r = which(repo_rev_og == repo_rev)
-      repo_folder_rev = rdf[['aut_random']][x]
-      repo_files_rev = repo_files_rev_og[[n_r]]
-
-      # 1. Place rating form if applicable
-      # What if no rating form
-      # Check if the vectorized version still works
-      if (length(content_rating) > 0) {
-        rt = peer_add_content(
-          target_repo = repo_aut,
-          target_folder = rev[x],
-          target_files = repo_files_aut,
-          content = content_rating,
-          category = "rating",
-          message = "Adding rating form",
-          branch = branch,
-          overwrite = overwrite
-        )
-
-        # Keeping track of added files manually to reduce API calls
-        # repo_files_aut_path used in peer_add_content below to check
-        # whether file exists on author repository
-        repo_files_aut_patch = unique(rbind(repo_files_aut,
-                                            rt[names(rt) %in% names(repo_files_aut)]))
-      } else {
-        rt = NULL
-        repo_files_aut_patch = repo_files_aut
-      }
-
-      # 2. place original content
-      og = peer_add_content(
-        target_repo = repo_aut,
-        target_folder = rev[x],
-        target_files = repo_files_aut_patch,
-        content = content_og[[n_a]],
-        category = "original",
-        message = "Adding original file",
-        branch = branch,
-        overwrite = TRUE
-      )
-
-      # 3. Copy assignment files from reviewer
-      # (difference will be created from this)
-      ## i. Grab content from review repos & remove folder
-      path_folder = glue::glue("{repo_folder_rev}/{path}")
-      content_folder = content_path_folder_strip(
-        repo_path_content_grab(
-          repo = repo_rev,
-          path = path_folder,
-          repo_files = repo_files_rev,
-          branch = branch
-        ),
-        repo_folder_rev
-      )
-
-      # Keeping track of files on author repositores to reduce API calls
-      repo_files_aut_patch2 = unique(rbind(repo_files_aut_patch,
-                                           og[names(og) %in% names(repo_files_aut_patch)]))
-
-      ## ii. Place content
-      mv = peer_add_content(
-        target_repo = repo_aut,
-        target_folder = rev[x],
-        target_files = repo_files_aut_patch2,
-        content = content_folder,
-        content_compare = content_og[[n_a]],
-        category = "assignment",
-        message = "Adding reviewer feedback",
-        branch = branch,
-        overwrite = TRUE
-      )
-
-      # 4. Move reviewer form
-      # i. Grab content
-      if (!is.null(form_review)) {
-        # Keeping track of files on author repositores to reduce API calls
-        repo_files_aut_patch3 = unique(rbind(repo_files_aut_patch2,
-                                             mv[names(mv) %in% names(repo_files_aut_patch2)]))
-
-        path_review = glue::glue("{repo_folder_rev}/{form_review}")
-        content_review = content_path_folder_strip(
-          repo_path_content_grab(
-            repo = repo_rev,
-            path = path_review,
-            repo_files = repo_files_rev,
-            branch = branch
-          ),
-          repo_folder_rev
-        )
-
-        ## ii. Place content
-        rv = peer_add_content(
-          target_repo = repo_aut,
-          target_folder = rev[x],
-          target_files = repo_files_aut_patch3,
-          content = content_review,
-          category = "review",
-          message = "Adding reviewer form",
-          branch = branch,
-          overwrite = overwrite
-        )
-      } else {
-        rv = NULL
-      }
-
-      # 5. compile output
-      rbind(rt, og, mv, rv)
-    }
-  )
-
-  # 6. Create issue
-  peer_issue_create(
-    out = out,
-    title = "Returning review",
-    step = "rating",
-    org = org,
-    prefix = prefix,
-    suffix = suffix,
-    branch = branch
-  )
-
+  assignees = stats::setNames(rdf$aut, rdf$repo_aut)
+  peer_issue_create(out, title, "rating", assignees, branch)
 }

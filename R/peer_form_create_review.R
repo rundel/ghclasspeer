@@ -8,7 +8,7 @@
 #' @param output Character. Output parameter for `.Rmd` file, defaults to `github_document`.
 #' @param write_rmd Logical. Whether the feedback form should be saved to a `.Rmd` file in the current working directory, defaults to `TRUE`.
 #' @param overwrite Logical. Should existing file or files with same name be overwritten, defaults to `FALSE`.
-#' @param double_blind Logical. If `double_blind = TRUE`, the YAML will contain an `author` field, defaults to `TRUE`.
+#' @param double_blind Logical. If `double_blind = FALSE`, the YAML will contain an `author` field, defaults to `TRUE`.
 #'
 #' @examples
 #' \dontrun{
@@ -22,6 +22,7 @@
 peer_form_create_review = function(n, title = "Reviewer feedback form", fname = "feedback_blank_review",
                                    output = "github_document", write_rmd = TRUE, overwrite = FALSE,
                                    double_blind = TRUE) {
+  ghclass::arg_is_pos_int_scalar(n)
   stopifnot(!is.null(fname))
   if (grepl("\\s+", fname)) {
     fname = gsub("\\s", "_", fname)
@@ -32,11 +33,11 @@ peer_form_create_review = function(n, title = "Reviewer feedback form", fname = 
 
   # YAML
   yaml_txt = sprintf(if (!double_blind) {
-    "---\ntitle: \"%s\"\nauthor: [INSERT NAME]\noutput: %s\nparams:\n%s\n---\n\n\n"
+    "---\ntitle: %s\nauthor: [INSERT NAME]\noutput: %s\nparams:\n%s\n---\n\n\n"
   } else {
-    "---\ntitle: \"%s\"\noutput: %s\nparams:\n%s\n---\n\n\n"
+    "---\ntitle: %s\noutput: %s\nparams:\n%s\n---\n\n\n"
   },
-  title,
+  encodeString(title, quote = '"'),
   output,
   paste(purrr::map_chr(1:n, function(x) {
     paste0("  q", x, "_score: [INSERT SCORE]")

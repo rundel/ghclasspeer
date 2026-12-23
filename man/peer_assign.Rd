@@ -14,7 +14,8 @@ peer_assign(
   exclude_pattern = c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf"),
   message = NULL,
   branch = NULL,
-  overwrite = FALSE
+  overwrite = FALSE,
+  resume = FALSE
 )
 }
 \arguments{
@@ -24,7 +25,7 @@ peer_assign(
 
 \item{path}{Character. File name or vector of file names to be included. If \code{NULL}, all files not contained in folders, except \code{.gitignore}, \code{.Rhistory}, \code{.Rproj}, \verb{*.html}, \verb{*.md}, and \verb{*.pdf} will be moved to the reviewers' repositories.}
 
-\item{local_path_review}{Character. Local file path of review feedback form to be added (must be .Rmd document), defaults to \code{NULL}. If \code{NULL}, no review form will be added to authors' repositories.}
+\item{local_path_review}{Character. Local file path of review feedback form to be added (must be .Rmd document), defaults to \code{NULL}. If \code{NULL}, no review form will be added to reviewers' repositories.}
 
 \item{prefix}{Character. Common repository name prefix.}
 
@@ -32,11 +33,18 @@ peer_assign(
 
 \item{exclude_pattern}{Character. File extensions of files to not be moved to reviewer repositories if \code{path} is \code{NULL}, defaults to \code{c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf")}.}
 
-\item{message}{Character. Commit message, defaults to "Assigning review."}
+\item{message}{Character. Commit message, defaults to a message describing the file.}
 
 \item{branch}{Character. Name of branch the file should be committed to. If \code{NULL} (the default), the repository's default branch is used.}
 
 \item{overwrite}{Logical. Whether existing files in reviewers' repositories should be overwritten, defaults to \code{FALSE}.}
+
+\item{resume}{Logical. Retry an interrupted run with the same roster, files
+and branch. Use only for repositories dedicated to this assignment.
+A matching open or closed workflow issue skips the entire destination.
+For remaining destinations, verify existing files against the intended
+content before notifying students. Stop on conflicts or unreadable files.
+This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
 }
 \description{
 \code{peer_assign} adds files from authors' repositories to review repositories. The function creates an issue on the reviewers' repositories informing them that the review files are available and creates links to the relevant documents.
@@ -47,7 +55,7 @@ peer_assign(
 org = "ghclass-test",
 roster = "hw2_roster_seed12345.csv",
 path = c("hw2_task.Rmd", "iris_data.csv"),
-form_review = "hw2_review.Rmd",
+local_path_review = "hw2_review.Rmd",
 prefix = "hw2-"
 )
 }

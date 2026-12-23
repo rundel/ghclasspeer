@@ -10,7 +10,11 @@ peer_score_review(
   form_review,
   prefix = "",
   suffix = "",
-  write_csv = TRUE
+  write_csv = TRUE,
+  local_root = NULL,
+  template = NULL,
+  rubric = NULL,
+  branch = NULL
 )
 }
 \arguments{
@@ -24,7 +28,27 @@ peer_score_review(
 
 \item{suffix}{Character. Common repository name suffix.}
 
-\item{write_csv}{Logical. Whether the roster data frame should be saved to a \code{.csv} file in the current working directory, defaults to TRUE.}
+\item{write_csv}{Logical. Whether the scored roster should be saved to a \code{.csv} file in the current working directory, defaults to TRUE.}
+
+\item{local_root}{Optional directory containing repository folders by name,
+without the organization. Reads only local files when supplied.}
+
+\item{template}{Optional path to an instructor's local blank R Markdown form.
+Its YAML \code{params} determine the expected field names and their output order.}
+
+\item{rubric}{Optional inclusive numeric limits for completed scores. Supply
+a pair such as \code{c(0, 10)} for all fields or a named list with one pair per
+YAML field, such as \code{list(q1_score = c(0, 5), q2_score = c(0, 10))}.
+Without a template, field order comes from the named list or, if absent,
+the first readable form. Invalid fields or scores stop collection before
+writing the CSV.}
+
+\item{branch}{Optional GitHub branch. Omit for local snapshots.}
+}
+\value{
+The roster with score columns, invisibly when written to CSV.
+Each author's scores are stored as text in columns such as \code{rev1_q1}.
+Missing forms generate warnings. Unfilled scores are \code{NA}.
 }
 \description{
 The \code{peer_score_review()} function collects score information from the YAML of a review form within reviewers' review repositories. It outputs a new .csv file, with rows specifying individual question scores for each student.

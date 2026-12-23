@@ -4,7 +4,7 @@ peer_github_api_repo_put_file = function(repo, path, content, message, branch, s
     endpoint = "PUT /repos/:owner/:repo/contents/:path",
     owner = ghclass::get_repo_owner(repo), repo = ghclass::get_repo_name(repo),
     path = path,
-    content = base64enc::base64encode(content),
+    content = paste(base64enc::base64encode(content), collapse = ""),
     message = message, branch = branch
   )
 
