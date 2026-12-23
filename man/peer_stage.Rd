@@ -25,7 +25,8 @@ peer_stage(
 
 \item{roster}{Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column \code{user} with GitHub user names of authors, a column \code{user_random} with randomized tokens for user names, and one or more \verb{rev*} columns that specify review assignments as values of the vector \code{user_random}.}
 
-\item{path}{Explicit relative assignment file paths. Nested paths are allowed.}
+\item{path}{Explicit relative assignment file paths. Nested paths are allowed.
+Explicitly selected hidden files are included with a warning.}
 
 \item{local_root}{Directory containing snapshots named after each repository.}
 

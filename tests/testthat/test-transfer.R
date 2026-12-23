@@ -135,3 +135,35 @@ test_that("empty explicit paths are rejected before contacting GitHub", {
                "nonempty file paths")
   expect_length(server$trees, 0)
 })
+
+test_that("automatic selection excludes dotfiles even without exclusion patterns", {
+  submission = list(".env" = raw(1), ".Renviron" = raw(2), ".gitignore" = raw(3),
+                    ".github/workflows/knit.yaml" = raw(4), "work.R" = raw(5),
+                    "README.md" = raw(6))
+  server = local_transfer_api(submission)
+  suppressMessages(peer_assign("course", transfer_roster))
+  expect_identical(server$reads, c("amy/work.R", "bob/work.R"))
+  suppressMessages(peer_assign("course", transfer_roster, exclude_pattern = NULL,
+                               overwrite = TRUE))
+  expect_identical(server$reads[3:6], c("amy/work.R", "amy/README.md",
+                                         "bob/work.R", "bob/README.md"))
+  selected = c(".Renviron", ".github/workflows/knit.yaml")
+  expect_warning(suppressMessages(peer_assign("course", transfer_roster, selected,
+                                              exclude_pattern = "*")), "hidden paths")
+  for (name in selected) {
+    expect_identical(server$files[["bob-review"]][[paste0("aut1/", name)]], submission[[name]])
+  }
+})
+
+test_that("explicit local staging warns on hidden paths and preserves the selection", {
+  withr::local_dir(withr::local_tempdir())
+  for (user in transfer_roster$user) {
+    dir.create(file.path("in", user, "data"), recursive = TRUE)
+    writeLines("example", file.path("in", user, "data/.hidden"))
+  }
+  expect_warning({
+    manifest = peer_stage("course", transfer_roster, "data/.hidden", "in", "out")
+  }, "hidden paths")
+  expect_true(all(endsWith(manifest$destination, "/data/.hidden")))
+  expect_true(all(manifest$status == "new"))
+})
