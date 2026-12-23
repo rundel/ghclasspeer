@@ -21,3 +21,11 @@ peer_form_output = function(text, fname, dir, write_rmd, overwrite) {
   cat(text, file = path)
   cli::cli_alert_success("Saved file {.file {path}}")
 }
+
+peer_form_limits = function(fields, rubric) {
+  peer_score_fields(NULL, rubric, fields)
+  purrr::map_chr(fields, function(field) {
+    bounds = if (is.list(rubric)) rubric[[field]] else rubric
+    paste0("[", bounds[1], " to ", bounds[2], " points]")
+  })
+}

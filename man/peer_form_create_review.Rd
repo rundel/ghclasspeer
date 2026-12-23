@@ -12,7 +12,8 @@ peer_form_create_review(
   write_rmd = TRUE,
   overwrite = FALSE,
   double_blind = TRUE,
-  dir = NULL
+  dir = NULL,
+  rubric = NULL
 )
 }
 \arguments{
@@ -33,6 +34,11 @@ The extension is normalized to \code{.Rmd}. Directory names are preserved.}
 
 \item{dir}{Optional existing output directory. When supplied, use a plain
 file name in \code{fname}. The default writes relative paths from the working directory.}
+
+\item{rubric}{Optional inclusive scoring limits. Use a single pair such as
+\code{c(0, 10)} or one named pair per field, such as
+\code{list(q1_score = c(0, 5), q2_score = c(0, 10))}. Pass the same rubric and the
+original template to \code{\link[=peer_score_review]{peer_score_review()}} to validate submissions.}
 }
 \description{
 \code{peer_form_create_review} creates blank feedback forms for reviewers based on the user-specified number of questions.
