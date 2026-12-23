@@ -4,7 +4,10 @@
 #'
 #' @param n Numerical. Number of score fields to be included in the YAML of the .Rmd file.
 #' @param title Character. Title of form, defaults to "Reviewer feedback form."
-#' @param fname Character. File name of RMarkdown document to be written to memory, defaults to `feedback_blank_review`.
+#' @param fname File name or path. Spaces in the file name become underscores.
+#'   The extension is normalized to `.Rmd`. Directory names are preserved.
+#' @param dir Optional existing output directory. When supplied, use a plain
+#'   file name in `fname`. The default writes relative paths from the working directory.
 #' @param output Character. Output parameter for `.Rmd` file, defaults to `github_document`.
 #' @param write_rmd Logical. Whether the feedback form should be saved to a `.Rmd` file in the current working directory, defaults to `TRUE`.
 #' @param overwrite Logical. Should existing file or files with same name be overwritten, defaults to `FALSE`.
@@ -21,16 +24,8 @@
 #'
 peer_form_create_review = function(n, title = "Reviewer feedback form", fname = "feedback_blank_review",
                                    output = "github_document", write_rmd = TRUE, overwrite = FALSE,
-                                   double_blind = TRUE) {
+                                   double_blind = TRUE, dir = NULL) {
   ghclass::arg_is_pos_int_scalar(n)
-  stopifnot(!is.null(fname))
-  if (grepl("\\s+", fname)) {
-    fname = gsub("\\s", "_", fname)
-  }
-  if (grepl("\\.Rmd$", fname)) {
-    fname = gsub("\\.Rmd$", "", fname)
-  }
-
   # YAML
   yaml_txt = sprintf(if (!double_blind) {
     "---\ntitle: %s\nauthor: [INSERT NAME]\noutput: %s\nparams:\n%s\n---\n\n\n"
@@ -70,18 +65,5 @@ peer_form_create_review = function(n, title = "Reviewer feedback form", fname = 
   # Ensure an empty line at the end of the file
   doc_txt = paste0(yaml_txt, body_txt, "\n")
 
-  if (write_rmd) {
-    fname = paste0(fname, ".Rmd")
-    if (!(fs::file_exists(fname)) | overwrite) {
-      cat(doc_txt, file = fname)
-      cli::cli_alert_success("Saved file {.file {fname}}")
-    } else {
-      cli::cli_alert_danger( paste(
-        'File {.val {fname}} already exists.',
-        'If you want to force save this file, re-run the command with {.code overwrite = TRUE}.'
-      ) )
-    }
-  } else {
-    doc_txt
-  }
+  peer_form_output(doc_txt, fname, dir, write_rmd, overwrite)
 }
