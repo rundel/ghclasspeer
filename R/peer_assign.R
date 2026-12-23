@@ -29,6 +29,13 @@
 #'   content before notifying students. Stop on conflicts or unreadable files.
 #'   This requires extra GitHub reads and cannot be combined with `overwrite`.
 #'
+#' @param strip_author Remove top-level `author` and `authors` fields from
+#'   R Markdown and Quarto submission copies. Defaults to `TRUE`. Set to
+#'   `FALSE` to retain those fields with a warning. A malformed or ambiguous
+#'   YAML header can stop distribution. No student expressions are evaluated.
+#'   Check filenames, prose, linked assets and other metadata separately.
+#'   Use [peer_stage()] to preview changes before sharing files.
+#'
 #' @examples
 #' \dontrun{
 #' peer_assign(
@@ -48,13 +55,13 @@ peer_assign = function(org, roster, path = NULL, local_path_review = NULL,
                        prefix = "", suffix = "",
                        exclude_pattern = c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf"),
                        message = NULL, branch = NULL, overwrite = FALSE,
-                       resume = FALSE) {
+                       resume = FALSE, strip_author = TRUE) {
 
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(local_path_review, message, branch, allow_null = TRUE)
   ghclass::arg_is_chr(path, allow_null = TRUE)
   if (!is.null(path)) peer_check_paths(path)
-  ghclass::arg_is_lgl_scalar(overwrite, resume)
+  ghclass::arg_is_lgl_scalar(strip_author, overwrite, resume)
 
   ghclass::arg_is_chr(exclude_pattern, allow_null = TRUE)
   tags = format_rev(prefix, suffix)
@@ -77,6 +84,7 @@ peer_assign = function(org, roster, path = NULL, local_path_review = NULL,
     if (resume && !length(paths)) cli::cli_abort("No assignment files found in {.val {repo}}.")
     content = peer_download(repo, files, paths, branch, strict = resume)
     if (!length(content)) return(NULL)
+    content = peer_submission(content, repo, strip_author)
     folder = rows$aut_random[1]
     purrr::map_dfr(rows$repo_rev_review, function(target) {
       assignments = peer_upload(target, targets[[target]], folder, content,

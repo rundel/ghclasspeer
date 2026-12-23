@@ -58,7 +58,7 @@ test_that("team files go to individuals and feedback returns once per team", {
     repo_files = function(repo, ...) {
       tibble::tibble(path = c("work.R", "aut1/work.R", "aut2/work.R"), sha = "same")
     },
-    repo_get_file = function(...) "work",
+    github_api_repo_get_file = function(...) mock_contents("work"),
     issue_create = function(repo, assignees, ...) {
       expect_length(repo, 2)
       expect_setequal(unlist(assignees), c("a", "c"))

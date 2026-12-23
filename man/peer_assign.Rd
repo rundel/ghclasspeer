@@ -15,7 +15,8 @@ peer_assign(
   message = NULL,
   branch = NULL,
   overwrite = FALSE,
-  resume = FALSE
+  resume = FALSE,
+  strip_author = TRUE
 )
 }
 \arguments{
@@ -49,6 +50,13 @@ A matching open or closed workflow issue skips the entire destination.
 For remaining destinations, verify existing files against the intended
 content before notifying students. Stop on conflicts or unreadable files.
 This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
+
+\item{strip_author}{Remove top-level \code{author} and \code{authors} fields from
+R Markdown and Quarto submission copies. Defaults to \code{TRUE}. Set to
+\code{FALSE} to retain those fields with a warning. A malformed or ambiguous
+YAML header can stop distribution. No student expressions are evaluated.
+Check filenames, prose, linked assets and other metadata separately.
+Use \code{\link[=peer_stage]{peer_stage()}} to preview changes before sharing files.}
 }
 \description{
 \code{peer_assign} adds files from authors' repositories to review repositories. The function creates an issue on the reviewers' repositories informing them that the review files are available and creates links to the relevant documents.
