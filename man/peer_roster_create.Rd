@@ -19,10 +19,20 @@ in the current working directory, defaults to TRUE.}
 
 \item{dir}{Character. Directory where the peer review roster will be written if \code{write_csv = TRUE}.}
 }
+\value{
+A tibble with the login in \code{user}, the anonymous ID in \code{user_random}
+and one column of reviewer IDs per slot (\code{rev1}, \code{rev2}, ...).
+}
 \description{
 \code{peer_roster_create} creates data frame of random assignments of author files to
 reviewers. By default, the output is saved to a \code{.csv} file in the current working
 directory with the random seed in the file name.
+}
+\details{
+The function shuffles students, then samples distinct nonzero
+rotations of that order (columns of a cyclic Latin square). Each student
+gives and receives exactly \code{n_rev} reviews, with distinct peers and no
+self-reviews. Independent runs can reuse a pairing across assignments.
 }
 \examples{
 \dontrun{

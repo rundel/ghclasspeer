@@ -1,18 +1,15 @@
-##---------------------------------------------------------
-# Naming principles
-#
-# rev denotes reviewer
-# aut denotes author
-# _review indicates repositories that are specific for review files
-#
-##---------------------------------------------------------
-
-
 #' Create peer review roster
 #'
 #' `peer_roster_create` creates data frame of random assignments of author files to
 #' reviewers. By default, the output is saved to a `.csv` file in the current working
 #' directory with the random seed in the file name.
+#'
+#' @details The function shuffles students, then samples distinct nonzero
+#'   rotations of that order (columns of a cyclic Latin square). Each student
+#'   gives and receives exactly `n_rev` reviews, with distinct peers and no
+#'   self-reviews. Independent runs can reuse a pairing across assignments.
+#' @return A tibble with the login in `user`, the anonymous ID in `user_random`
+#'   and one column of reviewer IDs per slot (`rev1`, `rev2`, ...).
 #'
 #' @param n_rev Numeric. Number of reviews per user. Must be larger than zero and smaller
 #' than the number of users.
