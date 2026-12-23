@@ -11,7 +11,9 @@ peer_form_create_review(
   output = "github_document",
   write_rmd = TRUE,
   overwrite = FALSE,
-  double_blind = TRUE
+  double_blind = TRUE,
+  dir = NULL,
+  rubric = NULL
 )
 }
 \arguments{
@@ -19,7 +21,8 @@ peer_form_create_review(
 
 \item{title}{Character. Title of form, defaults to "Reviewer feedback form."}
 
-\item{fname}{Character. File name of RMarkdown document to be written to memory, defaults to \code{feedback_blank_review}.}
+\item{fname}{File name or path. Spaces in the file name become underscores.
+The extension is normalized to \code{.Rmd}. Directory names are preserved.}
 
 \item{output}{Character. Output parameter for \code{.Rmd} file, defaults to \code{github_document}.}
 
@@ -28,6 +31,14 @@ peer_form_create_review(
 \item{overwrite}{Logical. Should existing file or files with same name be overwritten, defaults to \code{FALSE}.}
 
 \item{double_blind}{Logical. If \code{double_blind = FALSE}, the YAML will contain an \code{author} field, defaults to \code{TRUE}.}
+
+\item{dir}{Optional existing output directory. When supplied, use a plain
+file name in \code{fname}. The default writes relative paths from the working directory.}
+
+\item{rubric}{Optional inclusive scoring limits. Use a single pair such as
+\code{c(0, 10)} or one named pair per field, such as
+\code{list(q1_score = c(0, 5), q2_score = c(0, 10))}. Pass the same rubric and the
+original template to \code{\link[=peer_score_review]{peer_score_review()}} to validate submissions.}
 }
 \description{
 \code{peer_form_create_review} creates blank feedback forms for reviewers based on the user-specified number of questions.

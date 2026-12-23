@@ -94,3 +94,43 @@ test_that("wide ratings match reviewers independently within each slot", {
   expect_identical(out$rev1_c2, rep("1", 3))
   expect_identical(out$rev2_c2, rep("2", 3))
 })
+
+test_that("review forms share instructor bounds with collection even after edits", {
+  withr::local_dir(withr::local_tempdir())
+  rubric = list(q2_score = c(1, 10), q1_score = c(0, 5))
+  form = peer_form_create_review(2, rubric = rubric, write_rmd = FALSE)
+  expect_match(form, "Question 1 text here. [0 to 5 points]", fixed = TRUE)
+  expect_match(form, "Question 2 text here. [1 to 10 points]", fixed = TRUE)
+  expect_false(grepl("xxx", form))
+  expect_true(all(is.na(peer_parse_scores(form))))
+  writeLines(form, "blank.Rmd")
+  submit = function(dir, q1, q2) {
+    dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+    text = sub("[0 to 5 points]", "[0 to 50 points]", form, fixed = TRUE)
+    text = sub("[INSERT SCORE]", q1, text, fixed = TRUE)
+    text = sub("[INSERT SCORE]", q2, text, fixed = TRUE)
+    writeLines(text, file.path(dir, "work.Rmd"))
+  }
+  collect = function() peer_score_review("course", score_pair, "work.Rmd", write_csv = FALSE,
+                                          local_root = ".", template = "blank.Rmd", rubric = rubric)
+  submit("ben-review/aut1", "0", "10")
+  submit("amy-review/aut2", "5", "1")
+  out = collect()
+  expect_equal(out$rev1_q1, c("0", "5"))
+  expect_equal(out$rev1_q2, c("10", "1"))
+  submit("amy-review/aut2", "6", "1")
+  expect_error(collect(), "Invalid score")
+  expect_error(peer_form_create_review(1, rubric = rubric, write_rmd = FALSE), "match")
+})
+
+test_that("rating forms use shared or category-specific limits without a stale scale", {
+  form = peer_form_create_rating(c("accuracy", "fairness"), write_rmd = FALSE,
+                                 rubric = list(fairness = c(1, 7), accuracy = c(0, 5)))
+  expect_match(form, "accuracy.*0 to 5 points")
+  expect_match(form, "fairness.*1 to 7 points")
+  expect_false(grepl("max. 4 points|\\| 4 ", form))
+  expect_match(peer_form_create_rating(write_rmd = FALSE, rubric = c(0, 2.5)), "0 to 2.5 points")
+  expect_match(peer_form_create_rating(write_rmd = FALSE), "max. 4 points")
+  expect_match(peer_form_create_review(1, write_rmd = FALSE), "max. xxx points")
+  expect_error(peer_form_create_rating(rubric = c(1, -1), write_rmd = FALSE), "finite lower")
+})

@@ -4,11 +4,19 @@
 #'
 #' @param category Character. Categories to be included in the feedback form, defaults to `c("helpfulness", "accuracy", "fairness")`.
 #' @param title Character. Title of form, defaults to "Author rating form".
-#' @param fname Character. File name of RMarkdown document to be written to memory, defaults to `feedback_blank_rating`.
+#' @param fname File name or path. Spaces in the file name become underscores.
+#'   The extension is normalized to `.Rmd`. Directory names are preserved.
+#' @param dir Optional existing output directory. When supplied, use a plain
+#'   file name in `fname`. The default writes relative paths from the working directory.
 #' @param output Character. Output parameter for `.Rmd` file, defaults to `github_document`.
 #' @param write_rmd Logical. Whether the feedback form should be saved to a `.Rmd` file in the current working directory, defaults to TRUE.
 #' @param overwrite Logical. Should existing file or files with same name be overwritten, defaults to `FALSE`.
 #' @param allow_comment Logical. Should optional comment field be included? Defaults to `FALSE`.
+#'
+#' @param rubric Optional inclusive scoring limits. Use a single pair such as
+#'   `c(0, 10)` or one named pair per field, such as
+#'   `list(accuracy = c(1, 5), fairness = c(1, 4))`. Pass the same rubric and the
+#'   original template to [peer_score_rating()] to validate submissions.
 #'
 #' @examples
 #' \dontrun{
@@ -25,17 +33,11 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
                                    output = "github_document",
                                    write_rmd = TRUE,
                                    overwrite = FALSE,
-                                   allow_comment = FALSE) {
+                                   allow_comment = FALSE, dir = NULL, rubric = NULL) {
   ghclass::arg_is_chr(category)
   stopifnot(length(category) > 0, !anyDuplicated(category), all(category %in% c("helpfulness", "accuracy", "fairness")))
 
-  stopifnot(!is.null(fname))
-  if (grepl("\\s+", fname)) {
-    fname = gsub("\\s", "_", fname)
-  }
-  if (grepl("\\.Rmd$", fname)) {
-    fname = gsub("\\.Rmd$", "", fname)
-  }
+  limits = if (is.null(rubric)) "[max. 4 points]" else peer_form_limits(category, rubric)
 
   # YAML
   yaml_txt = sprintf(
@@ -67,11 +69,11 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
     }
   )
 
-  category_txt = list(helpfulness = "`helpfulness`: \"The reviewer's feedback was constructive and helpful.\"  [max. 4 points]",
-                      accuracy = "`accuracy`: \"The reviewer's assessment accurately describes the quality of my work.\" [max. 4 points]",
-                      fairness = "`fairness`: \"The reviewer's assessment was fair.\" [max. 4 points]")
+  category_txt = list(helpfulness = "`helpfulness`: \"The reviewer's feedback was constructive and helpful.\"",
+                      accuracy = "`accuracy`: \"The reviewer's assessment accurately describes the quality of my work.\"",
+                      fairness = "`fairness`: \"The reviewer's assessment was fair.\"")
 
-  tab_txt = paste(
+  tab_txt = if (is.null(rubric)) paste(
     "| Score | Rating            |",
     "|-------|-------------------|",
     "| 1     | Strongly disagree |",
@@ -80,6 +82,10 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
     "| 4     | Strongly agree    |",
     sep = "\n"
   )
+
+  if (!is.null(rubric)) {
+    instruct_txt = paste(instruct_txt, "Use each category's lower limit for strong disagreement and upper limit for strong agreement.")
+  }
 
   if (allow_comment) {
     comment_txt = "\n---\nIf you have additional comments for the reviewer, please enter it below. Please keep your review comments constructive and professional.\n\n[Your comments go here]"
@@ -94,7 +100,7 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
     paste(paste0(
       1:length(category),
       ". ",
-      purrr::map_chr(category, ~ paste(category_txt[which(names(category_txt) == .x)]))
+      unlist(category_txt[category]), " ", limits
     ),
     collapse = "\n\n"),
     tab_txt,
@@ -106,18 +112,5 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
   # Ensure an empty line at the end of the file
   doc_txt = paste0(yaml_txt, body_txt, "\n")
 
-  if (write_rmd) {
-    fname = paste0(fname, ".Rmd")
-    if (!(fs::file_exists(fname)) | overwrite) {
-      cat(doc_txt, file = fname)
-      cli::cli_alert_success("Saved file {.file {fname}}")
-    } else {
-      cli::cli_alert_danger( paste(
-        'File {.val {fname}} already exists.',
-        'If you want to force save this file, re-run the command with {.code overwrite = TRUE}.'
-      ) )
-    }
-  } else {
-    doc_txt
-  }
+  peer_form_output(doc_txt, fname, dir, write_rmd, overwrite)
 }

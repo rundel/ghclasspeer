@@ -26,20 +26,47 @@ peer_issue_label_create = function(repo) {
         description = desc
       )
 
-      if (ghclass::succeeded(res)) {
-        created = TRUE
-        error = NA
-      } else {
-        created = FALSE
-        error = conditionMessage(res[["error"]])
-      }
+      status = if (ghclass::succeeded(res)) "created" else peer_label_failure(res$error, repo, name)
       tibble::tibble(
-        repo = repo,
-        label = name,
-        created = created,
-        error = error
+        repo = repo, label = name, created = status == "created", status = status,
+        error = if (status == "failed") conditionMessage(res$error) else NA_character_
       )
     })
+}
+
+peer_label_failure = function(e, repo, name, lookup = TRUE) {
+  content = if (is.list(e$response_content)) e$response_content else list()
+  details = content$errors
+  reason = paste(c(conditionMessage(e), content$message, unlist(details)), collapse = " ")
+  if (inherits(e, c("ghclass_rate_limit_error", "http_error_429")) ||
+      any(e$response_headers["x-ratelimit-remaining"] == "0", na.rm = TRUE) ||
+      grepl("rate limit|abuse detection|submitted too quickly", reason, ignore.case = TRUE)) {
+    cli::cli_abort("Label setup was rate limited in {.val {repo}}. Retry later.",
+                   class = "ghclass_rate_limit_error", parent = e)
+  }
+  if (!lookup || !inherits(e, "http_error_422")) return("failed")
+  if (length(details)) {
+    duplicate = vapply(details, function(x) {
+      is.list(x) && identical(x$code, "already_exists") && identical(x$field, "name")
+    }, logical(1))
+    if (all(duplicate)) return("existing")
+    if (any(vapply(details, function(x) is.list(x) && !is.null(x$code), logical(1)))) {
+      return("failed")
+    }
+  }
+
+  # Only an ambiguous 422 warrants a read. Never change an existing label.
+  found = tryCatch(
+    ghclass::ghclass_api_v3_req(
+      endpoint = "GET /repos/:owner/:repo/labels/:name", owner = ghclass::get_repo_owner(repo),
+      repo = ghclass::get_repo_name(repo), name = name
+    ),
+    error = function(err) {
+      peer_label_failure(err, repo, name, lookup = FALSE)
+      NULL
+    }
+  )
+  if (identical(found$name, name)) "existing" else "failed"
 }
 
 
@@ -63,38 +90,19 @@ peer_issue_label_apply = function(org, repo = NULL, filter = NULL,
   cli::cli_alert_info("Applying labels: This might take a moment ...")
   out = purrr::map_dfr(repo, ~ peer_issue_label_create(.x))
 
-  # TODO: Improve messaging about label creation
-  # Note that the 422 error likely means that the label already exists.
-  if (verbose)
-    peer_issue_label_apply_msg(out)
-
-  if (show_label_result)
-    out
-
+  failures = out$repo[out$status == "failed"]
+  if (length(failures)) {
+    cli::cli_warn(c(
+      "Failed to create {length(failures)} label{?s} in {.val {unique(failures)}}.",
+      i = "Use {.code show_label_result = TRUE} to see individual errors."
+    ))
+  }
+  if (verbose) {
+    cli::cli_alert_info("Created {sum(out$status == 'created')} labels. {sum(out$status == 'existing')} already existed.")
+  }
+  if (show_label_result) out
 }
 
-peer_issue_label_apply_msg = function(label_df) {
-  purrr::walk(
-    unique(label_df[["label"]]),
-    function(x) {
-      repo_label_yes = label_df[["repo"]][label_df[["label"]] == x & label_df[["created"]]]
-      repo_label_no = label_df[["repo"]][label_df[["label"]] == x & !label_df[["created"]]]
-
-      n_yes = length(repo_label_yes)
-      n_no = length(repo_label_no)
-
-      if (n_yes > 0)
-        cli::cli_alert_success(
-          "Created label {.val {x}} for {.val {n_yes}} repositories."
-        )
-
-      if (n_no > 0)
-        cli::cli_alert_danger(
-          "Failed to create label {.val {x}} for {.val {n_no}} repositories. The label may already exist. Re-run with `show_label_result = TRUE` for more information."
-        )
-    }
-  )
-}
 
 peer_issue_opening = function(step) {
   if (step == "review") {

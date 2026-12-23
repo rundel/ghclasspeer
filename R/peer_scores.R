@@ -87,8 +87,7 @@ peer_scores = function(org, roster, form, prefix, suffix, write_csv, local_root,
   out
 }
 
-peer_score_fields = function(template, rubric) {
-  fields = NULL
+peer_score_fields = function(template, rubric, fields = NULL) {
   if (!is.null(template)) {
     ghclass::arg_is_chr_scalar(template)
     if (!fs::is_file(template)) cli::cli_abort("Missing template {.file {template}}.")
