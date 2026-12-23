@@ -22,9 +22,9 @@ peer_init(
 
 \item{suffix}{Character. Common repository name suffix.}
 
-\item{verbose}{Logical. Whether information about label creation should be given, defaults to \code{FALSE}. Issues can still be created even labels were not applied to a particular repository.}
+\item{verbose}{Logical. Whether information about label creation should be given, defaults to \code{FALSE}. Unexpected label failures warn even when quiet. Rate limits stop setup.}
 
-\item{show_label_result}{Logical. Whether a tibble with details on the creation of labels should be returned, defaults to \code{FALSE}.}
+\item{show_label_result}{Logical. Whether to return per-label results. The \code{status} column distinguishes \code{created}, \code{existing} and \code{failed}. Defaults to \code{FALSE}.}
 }
 \description{
 \code{peer_init()} initiates peer review repositories. It creates a review repository for each user, adds users to their respective repositories, and applies peer review labels to all repositories (i.e. assignment and review repositories).
