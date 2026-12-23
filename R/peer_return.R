@@ -51,7 +51,8 @@ peer_return = function(org, roster, path, form_review = NULL, local_path_rating 
   ghclass::arg_is_chr_scalar(message, form_review, local_path_rating, branch, allow_null = TRUE)
   ghclass::arg_is_lgl_scalar(overwrite, resume, double_blind)
 
-  if (!length(path) || any(!nzchar(path))) cli::cli_abort("Supply at least one assignment path.")
+  peer_check_paths(path)
+  if (!is.null(form_review)) peer_check_paths(form_review)
   tags = format_rev(prefix, suffix)
   rdf = peer_roster_expand(org, roster, prefix, suffix, tags$prefix_review, tags$suffix_review)
   rating = peer_local_form(local_path_rating)
