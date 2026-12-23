@@ -3,16 +3,26 @@
 # Measure package work and filesystem I/O. Mock requests have no network latency.
 pkgload::load_all(".", quiet = TRUE)
 
-cycle = function(n, local) {
+cycle = function(n, local, reviewers = 2, file_count = 2, bytes = 256,
+                 edited_fraction = 1, remaining = NULL) {
+  counts = c(n, reviewers, file_count, bytes)
+  stopifnot(length(counts) == 4L, all(is.finite(counts)), all(counts >= 1),
+            all(counts == floor(counts)), reviewers < n, is.logical(local), length(local) == 1L,
+            is.finite(edited_fraction), edited_fraction >= 0, edited_fraction <= 1)
+  if (!is.null(remaining)) stopifnot(is.finite(remaining), remaining >= 0)
+  slots = paste0("rev", seq_len(reviewers))
+  cat(n, "students,", reviewers, "reviewers,", file_count, "files,",
+      bytes, "bytes per binary file,", edited_fraction, "fraction editing work.R\n")
   withr::local_dir(withr::local_tempdir())
-  roster = peer_roster_create(2, paste0("user", seq_len(n)), seed = 42, write_csv = FALSE)
+  roster = peer_roster_create(reviewers, paste0("user", seq_len(n)), seed = 42, write_csv = FALSE)
   repos = c(roster$user, paste0(roster$user, "-review"))
   fs::dir_create(file.path("server", repos))
-  paths = c("work.R", "data.bin")
+  paths = c("work.R", sprintf("data-%d.bin", seq_len(file_count - 1L)))
+  payload = rep_len(as.raw(0:255), bytes)
   for (i in seq_len(n)) {
     dir = file.path("server", roster$user[i])
     writeLines(paste("# submission", i), file.path(dir, paths[1]))
-    writeBin(as.raw(0:255), file.path(dir, paths[2]))
+    for (name in paths[-1]) writeBin(payload, file.path(dir, name))
   }
   writeLines(peer_form_create_review(1, write_rmd = FALSE), "review.Rmd")
   writeLines(peer_form_create_rating("fairness", write_rmd = FALSE), "rating.Rmd")
@@ -134,10 +144,13 @@ cycle = function(n, local) {
   }
   root = if (local) "checkout" else NULL
   times = numeric()
+  phases = list()
   measure = function(phase, expr) {
+    before = c(requests, operations)
     start = proc.time()[["elapsed"]]
     result = suppressMessages(force(expr))
     times[phase] <<- proc.time()[["elapsed"]] - start
+    phases[[phase]] <<- c(requests, operations) - before
     result
   }
   if (local) {
@@ -149,22 +162,24 @@ cycle = function(n, local) {
     measure("assignment", peer_assign("course", roster, paths, local_path_review = "review.Rmd"))
   }
 
-  # Students edit one text file per review, leaving the binary file untouched.
+  # The same subset edits the text file in each run. All reviewers fill in forms.
   complete = function(form, score) {
     lines = readLines(form)
     writeLines(sub("[INSERT SCORE]", score, lines, fixed = TRUE), form)
   }
-  for (slot in c("rev1", "rev2")) {
-    reviewers = roster$user[match(roster[[slot]], roster$user_random)]
-    folders = file.path("server", paste0(reviewers, "-review"), roster$user_random)
+  for (slot in slots) {
+    users = roster$user[match(roster[[slot]], roster$user_random)]
+    folders = file.path("server", paste0(users, "-review"), roster$user_random)
     for (i in seq_len(n)) {
-      cat("# feedback", slot, "\n", file = file.path(folders[i], "work.R"), append = TRUE)
+      if (i <= round(n * edited_fraction)) {
+        cat("# feedback", slot, "\n", file = file.path(folders[i], "work.R"), append = TRUE)
+      }
       complete(file.path(folders[i], "review.Rmd"), i)
     }
   }
   if (local) {
-    reviewers = paste0(roster$user, "-review")
-    remote[reviewers] = remote[reviewers] + 1L
+    review_repos = paste0(roster$user, "-review")
+    remote[review_repos] = remote[review_repos] + 1L
     measure("update_reviews", peer_sync("course", roster, root))
   }
   reviews = measure("reviews", {
@@ -187,7 +202,7 @@ cycle = function(n, local) {
   extra = sum(requests - previous)
   stopifnot(requests["writes"] == previous["writes"], length(issues) == 2*n,
             requests["posts"] == 2*n + 1)
-  for (slot in c("rev1", "rev2")) {
+  for (slot in slots) {
     for (i in seq_len(n)) {
       complete(file.path("server", roster$user[i], slot, "rating.Rmd"), i %% 4 + 1L)
     }
@@ -201,29 +216,46 @@ cycle = function(n, local) {
     peer_score_rating("course", roster, "rating.Rmd", local_root = root, write_csv = FALSE)
   })
 
-  stopifnot(all(reviews$rev1_q1 == seq_len(n)), all(reviews$rev2_q1 == seq_len(n)))
-  for (slot in c("rev1", "rev2")) {
+  for (slot in slots) {
+    stopifnot(all(reviews[[paste0(slot, "_q1")]] == seq_len(n)))
     expected = match(roster$user_random, roster[[slot]]) %% 4 + 1L
     stopifnot(all(ratings[[paste0(slot, "_c1")]] == expected))
   }
   outputs = tools::md5sum(list.files("server", full.names = TRUE, recursive = TRUE))
-  stopifnot(length(outputs) == 16*n, !anyNA(outputs))
+  stopifnot(length(outputs) == n * (file_count + length(slots) * (2 * file_count + 3)), !anyNA(outputs))
   files = setdiff(list.files(recursive = TRUE, all.files = TRUE), names(outputs))
   recipients = vapply(issues, function(issue) as.character(issue$assignees), character(1))
   stopifnot(all(recipients == sub("-review$", "", names(recipients))))
   cat(n, if (local) "local" else "API", sum(times), "seconds,", sum(file.size(files)),
       "workspace bytes,", sum(requests), "requests including", extra, "on retry\n")
-  print(times)
-  print(requests)
-  print(operations)
+  counts = do.call(rbind, phases)
+  totals = rowSums(counts[, names(requests), drop = FALSE])
+  stopifnot(sum(totals) == sum(requests))
+  print(data.frame(seconds = times, REST = totals, counts))
+  if (!is.null(remaining)) {
+    over = which(cumsum(totals) > remaining)
+    cat("Remaining request budget", remaining,
+        if (length(over)) paste("first exceeded during", names(over)[1]) else "covers this simulation",
+        "\n")
+  }
   list(reviews = reviews, ratings = ratings, outputs = outputs, recipients = recipients[repos])
 }
 
+compare_cycle = function(n, ...) {
+  api = cycle(n, FALSE, ...)
+  local = cycle(n, TRUE, ...)
+  stopifnot(identical(api, local))
+  cat(n, "students: scores, recipient mapping and file checksums agree.\n")
+}
+
 if (sys.nframe() == 0L) {
-  for (n in c(100, 300)) {
-    api = cycle(n, FALSE)
-    local = cycle(n, TRUE)
-    stopifnot(identical(api, local))
-    cat(n, "students: scores, recipient mapping and file checksums agree.\n")
+  args = commandArgs(trailingOnly = TRUE)
+  if (!length(args)) {
+    for (n in c(100, 300)) compare_cycle(n)
+  } else {
+    if (!length(args) %in% 5:6) {
+      stop("Expected students, reviewers, files, bytes per binary, edit fraction and optional remaining requests")
+    }
+    do.call(compare_cycle, as.list(as.numeric(args)))
   }
 }
