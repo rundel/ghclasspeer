@@ -45,14 +45,17 @@ cycle = function(n, local) {
       requests["trees"] <<- requests["trees"] + 1
       paths = list.files(dir, recursive = TRUE)
       ids = unname(tools::md5sum(file.path(dir, paths)))
-      return(list(tree = Map(function(path, sha) list(path = path, type = "blob", sha = sha),
-                             paths, ids, USE.NAMES = FALSE)))
+      sizes = file.size(file.path(dir, paths))
+      return(list(tree = Map(function(path, sha, size) {
+        list(path = path, type = "blob", sha = sha, size = size)
+      }, paths, ids, sizes, USE.NAMES = FALSE)))
     }
     stopifnot(endsWith(endpoint, "/contents/:path"))
     file = file.path(dir, path)
     if (startsWith(endpoint, "GET")) {
       requests["reads"] <<- requests["reads"] + 1
-      return(list(content = base64enc::base64encode(ghclass::read_bin_file(file))))
+      return(list(size = file.size(file), encoding = "base64",
+                  content = paste(base64enc::base64encode(ghclass::read_bin_file(file)), collapse = "")))
     }
     stopifnot(startsWith(endpoint, "PUT"))
     requests["writes"] <<- requests["writes"] + 1

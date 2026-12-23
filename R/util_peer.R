@@ -77,13 +77,42 @@ repo_files_select = function(files, exclude_pattern) {
 }
 
 # The text reader drops trailing NUL bytes even when no decoding error occurs.
-peer_download_bytes = function(repo, path, branch) {
-  file = ghclass::github_api_repo_get_file(repo, path, branch = branch)
-  payload = file[["content"]]
-  if (!is.character(payload) || length(payload) != 1L || is.na(payload)) {
-    cli::cli_abort("Failed to download {.file {path}} from {.val {repo}}.")
+peer_download_bytes = function(repo, path, branch, files) {
+  fail = function(reason) {
+    cli::cli_abort(c(
+      "Cannot transfer {.file {path}} from {.val {repo}}. {reason}",
+      "i" = "For large files, use {.fn peer_sync}, {.fn peer_stage} and {.fn peer_publish}."
+    ))
   }
-  base64enc::base64decode(payload)
+  limit = 1024^2
+  index = match(path, files[["path"]])
+  size = files[["size"]][index]
+  type = files[["type"]][index]
+  if ((!is.null(type) && !isTRUE(type == "blob")) ||
+      isTRUE(files[["mode"]][index] == "120000")) {
+    fail("Expected a regular file.")
+  }
+  if (isTRUE(size > limit)) fail("This file exceeds the 1 MiB API transfer limit.")
+
+  file = ghclass::github_api_repo_get_file(repo, path, branch = branch)
+  reported = file[["size"]]
+  payload = file[["content"]]
+  if (!is.numeric(reported) || length(reported) != 1L || !is.finite(reported) ||
+      reported < 0 || (!is.null(size) && !isTRUE(size == reported))) {
+    fail("Missing or inconsistent file size.")
+  }
+  if (reported > limit) fail("This file exceeds the 1 MiB API transfer limit.")
+  if (!identical(file[["encoding"]], "base64") ||
+      !is.character(payload) || length(payload) != 1L || is.na(payload)) {
+    fail("Expected base64 file contents.")
+  }
+  payload = gsub("[\r\n]", "", payload)
+  bytes = base64enc::base64decode(payload)
+  if (length(bytes) != reported ||
+      !identical(paste(base64enc::base64encode(bytes), collapse = ""), payload)) {
+    fail("Incomplete or invalid file contents.")
+  }
+  bytes
 }
 
 peer_download = function(repo, files, paths, branch, folder = NULL, strict = FALSE) {
@@ -95,7 +124,7 @@ peer_download = function(repo, files, paths, branch, folder = NULL, strict = FAL
       cli::cli_warn("Missing {.file {path}} in {.val {repo}}.")
       next
     }
-    out[[name]] = peer_download_bytes(repo, path, branch)
+    out[[name]] = peer_download_bytes(repo, path, branch, files)
   }
   out
 }
@@ -119,7 +148,7 @@ peer_upload = function(repo, files, folder, content, category, message, branch,
     changed = !is.null(original) && !identical(peer_bytes(original), peer_bytes(value))
     existing = resume && !is.na(index)
     if (existing) {
-      current = peer_download_bytes(repo, path, branch)
+      current = peer_download_bytes(repo, path, branch, files)
       if (identical(peer_bytes(current), peer_bytes(value))) {
         return(tibble::tibble(repo = repo, path = path, target_folder = folder,
                               category = category, commit_sha = NA_character_, previous_edit = changed))

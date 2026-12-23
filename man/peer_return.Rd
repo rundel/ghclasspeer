@@ -55,6 +55,12 @@ This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
 \description{
 \code{peer_return()} returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via \code{local_path_rating}), ii) moves completed review (if specified via \code{form_review}) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via \code{path} and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
 }
+\details{
+The API transfer path reads regular files up to 1 MiB (1,048,576 bytes)
+and checks decoded byte counts before uploading them. For larger files,
+use \code{\link[=peer_sync]{peer_sync()}}, \code{\link[=peer_stage]{peer_stage()}} and \code{\link[=peer_publish]{peer_publish()}}. An error can leave
+files from earlier transfers in place.
+}
 \examples{
 \dontrun{
 peer_return(org = "ghclass-test",
