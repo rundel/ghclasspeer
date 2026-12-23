@@ -23,7 +23,10 @@ peer_assign(
 
 \item{roster}{Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column \code{user} with GitHub user names of authors, a column \code{user_random} with randomized tokens for user names, and one or more \verb{rev*} columns that specify review assignments as values of the vector \code{user_random}.}
 
-\item{path}{Character. File name or vector of file names to be included. If \code{NULL}, all files not contained in folders, except \code{.gitignore}, \code{.Rhistory}, \code{.Rproj}, \verb{*.html}, \verb{*.md}, and \verb{*.pdf} will be moved to the reviewers' repositories.}
+\item{path}{Optional character vector of file paths to share. By default,
+select only top-level files whose names do not begin with a dot and
+do not match \code{exclude_pattern}. Explicit paths bypass these filters.
+Hidden paths trigger a warning and are still shared when requested.}
 
 \item{local_path_review}{Character. Local file path of review feedback form to be added (must be .Rmd document), defaults to \code{NULL}. If \code{NULL}, no review form will be added to reviewers' repositories.}
 
@@ -31,7 +34,8 @@ peer_assign(
 
 \item{suffix}{Character. Common repository name suffix.}
 
-\item{exclude_pattern}{Character. File extensions of files to not be moved to reviewer repositories if \code{path} is \code{NULL}, defaults to \code{c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf")}.}
+\item{exclude_pattern}{Character vector of filename globs to skip during
+automatic selection. Use \code{NULL} to include all nonhidden top-level files.}
 
 \item{message}{Character. Commit message, defaults to a message describing the file.}
 
@@ -48,6 +52,12 @@ This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
 }
 \description{
 \code{peer_assign} adds files from authors' repositories to review repositories. The function creates an issue on the reviewers' repositories informing them that the review files are available and creates links to the relevant documents.
+}
+\details{
+The API transfer path reads regular files up to 1 MiB (1,048,576 bytes)
+and checks decoded byte counts before uploading them. For larger files,
+use \code{\link[=peer_sync]{peer_sync()}}, \code{\link[=peer_stage]{peer_stage()}} and \code{\link[=peer_publish]{peer_publish()}}. An error can leave
+files from earlier transfers in place.
 }
 \examples{
 \dontrun{

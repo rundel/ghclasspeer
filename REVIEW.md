@@ -164,3 +164,17 @@ This reduced simulated REST requests by about 89%. Git transport still requires 
 - [ ] Windows remains unverified. All three connected machines reported Linux and no Windows VM was available locally. No package branch was pushed for CI.
 - [ ] A separate student account would be needed to test permission isolation from a student's perspective. This trial used only the owner's account.
 - [ ] Course-scale throughput and issue throttling remain unverified. Network failures and rate limits were simulated. The pilot intentionally interrupted one notification without deliberately triggering a GitHub rate limit.
+
+### Estimating API demand for a course (#15)
+
+Run `Rscript tools/benchmark-cycle.R 30 2 4 4096 0.5 1000` from the package root
+to simulate 30 students with two reviewers each, four submission files (one
+script plus three 4096-byte binaries), half the reviewers editing the script,
+and 1000 remaining requests. Omit the last argument to skip the budget check.
+With no arguments the script compares 100 and 300 students.
+
+Compare the per-phase totals to the budget available before starting. The
+script checks scores, recipients and output checksums across workflows.
+It assumes repositories already exist. Timings cover local computation and
+filesystem work with mocked requests, excluding network latency, Git and
+GitHub throttling. Leave headroom for setup, retries and other API clients.

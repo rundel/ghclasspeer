@@ -7,6 +7,7 @@
 #' @inheritParams peer_assign
 #' @inheritParams peer_return
 #' @param path Explicit relative assignment file paths. Nested paths are allowed.
+#'   Explicitly selected hidden files are included with a warning.
 #' @param local_root Directory containing snapshots named after each repository.
 #' @param output_dir Separate destination directory. Its parent must exist.
 #' @param step Use `"assign"` for author submissions or `"return"` for feedback.
@@ -65,6 +66,7 @@ peer_stage = function(org, roster, path, local_root, output_dir,
   }
   peer_stage_check(root, sources)
   peer_stage_check(dest, targets)
+  peer_warn_hidden(c(paths, if (!is.null(blank)) basename(blank)))
   sources = file.path(root, sources)
   if (!is.null(blank)) {
     if (fs::is_link(blank) || !fs::is_file(blank)) cli::cli_abort("Invalid form {.file {blank}}.")
