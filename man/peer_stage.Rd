@@ -18,7 +18,8 @@ peer_stage(
   local_path_rating = NULL,
   double_blind = TRUE,
   preview = TRUE,
-  strip_author = TRUE
+  strip_author = TRUE,
+  strip_score = FALSE
 )
 }
 \arguments{
@@ -55,6 +56,11 @@ R Markdown and Quarto submission copies. Defaults to \code{TRUE}. Set to
 YAML header can stop distribution. No student expressions are evaluated.
 Check filenames, prose, linked assets and other metadata separately.
 Use \code{\link[=peer_stage]{peer_stage()}} to preview changes before sharing files.}
+
+\item{strip_score}{If \code{TRUE}, remove the entire top-level YAML \code{params}
+field from returned review forms only. The reviewer's R Markdown file
+remains available for scoring. The default \code{FALSE} shares those scores.
+Inspect prose, linked files and other metadata for scores before sharing.}
 }
 \value{
 A tibble with the source, relative destination, source and destination

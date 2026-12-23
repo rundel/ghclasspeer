@@ -24,15 +24,18 @@ peer_stage = function(org, roster, path, local_root, output_dir,
                       step = c("assign", "return"), prefix = "", suffix = "",
                       local_path_review = NULL, form_review = NULL,
                       local_path_rating = NULL, double_blind = TRUE, preview = TRUE,
-                      strip_author = TRUE) {
+                      strip_author = TRUE, strip_score = FALSE) {
   step = match.arg(step)
   ghclass::arg_is_chr_scalar(org, prefix, suffix, local_root, output_dir)
   ghclass::arg_is_chr_scalar(local_path_review, form_review, local_path_rating, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(preview, double_blind, strip_author)
+  ghclass::arg_is_lgl_scalar(preview, double_blind, strip_author, strip_score)
   ghclass::arg_is_chr(path, allow_empty = FALSE)
   if ((step == "assign" && (!is.null(form_review) || !is.null(local_path_rating))) ||
       (step == "return" && !is.null(local_path_review))) {
     cli::cli_abort("Supply only the forms used for the selected step.")
+  }
+  if (strip_score && is.null(form_review)) {
+    cli::cli_abort("Supply a review form for the return step when stripping scores.")
   }
   blank = if (step == "assign") local_path_review else local_path_rating
   if (any(tolower(fs::path_ext(c(blank, form_review))) != "rmd")) {
@@ -82,15 +85,23 @@ peer_stage = function(org, roster, path, local_root, output_dir,
     if (anyNA(sums)) cli::cli_abort("Cannot read all staging files.")
     unname(sums[match(x, unique_paths)])
   }
+  category = c(rep(c(rep("assignment", length(path)), rep("review", length(form_review))),
+                     nrow(rows)), rep(if (step == "assign") "review" else "rating",
+                                      length(blank) * nrow(rows)))
   input = hashes(sources)
   copies = sources
-  if (step == "assign") {
-    candidates = seq_along(sources) <= length(rows$aut) * length(paths) &
-      !is.na(input) & tolower(fs::path_ext(sources)) %in% c("rmd", "qmd")
+  if (step == "assign" || strip_score) {
+    assignment = step == "assign"
+    fields = if (assignment) c("author", "authors") else "params"
+    candidates = !is.na(input) & if (assignment) {
+      category == "assignment" & tolower(fs::path_ext(sources)) %in% c("rmd", "qmd")
+    } else {
+      category == "review"
+    }
     scratch = withr::local_tempdir()
     for (source in unique(sources[candidates])) {
       original = ghclass::read_bin_file(source)
-      value = peer_without_fields(original, source, c("author", "authors"), strip_author)
+      value = peer_without_fields(original, source, fields, !assignment || strip_author)
       if (!identical(value, original)) {
         file = tempfile(tmpdir = scratch)
         writeBin(value, file)
@@ -122,9 +133,6 @@ peer_stage = function(org, roster, path, local_root, output_dir,
                             input_md5 = input, redacted = redacted)
   if (!preview) {
     assignee = if (step == "assign") rows$rev else rows$aut
-    category = c(rep(c(rep("assignment", length(path)), rep("review", length(form_review))),
-                       nrow(rows)), rep(if (step == "assign") "review" else "rating",
-                                        length(blank) * nrow(rows)))
     routing = list(org = org, root = dest, step = step, category = category,
                    recipient = c(rep(assignee, each = length(paths)), rep(assignee, length(blank))),
                    pairing = digest::digest(rows), relative = c(

@@ -29,6 +29,17 @@
 #'   If authors might edit their work after distribution, use [peer_stage()]
 #'   and [peer_publish()] to retain the exact distributed baseline.
 #'
+#' @param strip_score If `TRUE`, remove the entire top-level YAML `params`
+#'   field from returned review forms only. The reviewer's R Markdown file
+#'   remains available for scoring. The default `FALSE` shares those scores.
+#'   Inspect prose, linked files and other metadata for scores before sharing.
+#'
+#' @details Use the original roster and file names throughout the cycle.
+#'   The instructor guide walks through a sample task with `work.Rmd`,
+#'   `review.Rmd` and `rating.Rmd`. Resolve conflicting edits privately before
+#'   retrying. Changing the score setting cannot remove earlier copies from
+#'   repository history.
+#'
 #' @examples
 #' \dontrun{
 #' peer_return(org = "ghclass-test",
@@ -45,11 +56,14 @@
 #'
 peer_return = function(org, roster, path, form_review = NULL, local_path_rating = NULL, double_blind = TRUE,
                        prefix = "", suffix = "", message = NULL, branch = NULL, overwrite = FALSE,
-                       resume = FALSE, strip_author = TRUE) {
+                       resume = FALSE, strip_author = TRUE, strip_score = FALSE) {
   ghclass::arg_is_chr(path)
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(message, form_review, local_path_rating, branch, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(strip_author, overwrite, resume, double_blind)
+  ghclass::arg_is_lgl_scalar(strip_author, overwrite, resume, double_blind, strip_score)
+  if (strip_score && (is.null(form_review) || tolower(fs::path_ext(form_review)) != "rmd")) {
+    cli::cli_abort("Supply an R Markdown review form when stripping scores.")
+  }
 
   if (!length(path) || any(!nzchar(path))) cli::cli_abort("Supply at least one assignment path.")
   tags = format_rev(prefix, suffix)
@@ -84,6 +98,11 @@ peer_return = function(org, roster, path, form_review = NULL, local_path_rating 
         source, source_files, c(setdiff(paths, same), form_review), branch, author, strict = resume
       ))
       if (!length(feedback)) return(NULL)
+      if (strip_score && form_review %in% names(feedback)) {
+        feedback[[form_review]] = peer_without_fields(
+          feedback[[form_review]], file.path(source, author, form_review), "params"
+        )
+      }
       edits = peer_upload(repo, files, folder, feedback[intersect(names(feedback), path)],
                           "assignment", message, branch, overwrite, originals, resume)
       review = peer_upload(repo, files, folder, feedback[intersect(names(feedback), form_review)],
