@@ -98,7 +98,8 @@ peer_stage = function(org, roster, path, local_root, output_dir,
   manifest = tibble::tibble(source = sources, destination = targets, source_md5 = src,
                             destination_md5 = dst, status = status)
   if (!preview) {
-    assignee = if (step == "assign") rows$rev else rows$aut
+    contact = if ("contact" %in% names(rows)) rows$contact else rows$aut
+    assignee = if (step == "assign") rows$rev else contact
     category = c(rep(c(rep("assignment", length(path)), rep("review", length(form_review))),
                        nrow(rows)), rep(if (step == "assign") "review" else "rating",
                                         length(blank) * nrow(rows)))
