@@ -24,19 +24,17 @@ peer_stage = function(org, roster, path, local_root, output_dir,
                       step = c("assign", "return"), prefix = "", suffix = "",
                       local_path_review = NULL, form_review = NULL,
                       local_path_rating = NULL, double_blind = TRUE, preview = TRUE,
-                      strip_author = TRUE, strip_score = FALSE) {
+                      strip_author = TRUE, strip_score = FALSE, prefer_markdown = FALSE) {
   step = match.arg(step)
   ghclass::arg_is_chr_scalar(org, prefix, suffix, local_root, output_dir)
   ghclass::arg_is_chr_scalar(local_path_review, form_review, local_path_rating, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(preview, double_blind, strip_author, strip_score)
+  ghclass::arg_is_lgl_scalar(preview, double_blind, strip_author, strip_score, prefer_markdown)
   ghclass::arg_is_chr(path, allow_empty = FALSE)
   if ((step == "assign" && (!is.null(form_review) || !is.null(local_path_rating))) ||
       (step == "return" && !is.null(local_path_review))) {
     cli::cli_abort("Supply only the forms used for the selected step.")
   }
-  if (strip_score && is.null(form_review)) {
-    cli::cli_abort("Supply a review form for the return step when stripping scores.")
-  }
+  companion = peer_companion(form_review, path, prefer_markdown, strip_score)
   blank = if (step == "assign") local_path_review else local_path_rating
   if (any(tolower(fs::path_ext(c(blank, form_review))) != "rmd")) {
     cli::cli_abort("Expected R Markdown forms.")
@@ -65,12 +63,22 @@ peer_stage = function(org, roster, path, local_root, output_dir,
   paths = c(path, form_review)
   sources = file.path(rep(from, each = length(paths)), rep(paths, times = length(from)))
   targets = file.path(rep(to, each = length(paths)), rep(paths, times = length(to)))
+  peer_stage_check(root, sources)
+  if (!is.null(companion)) {
+    rendered = file.path(from, companion)
+    peer_stage_check(root, rendered)
+    review = seq.int(length(paths), length(sources), by = length(paths))
+    newer = file.mtime(file.path(root, rendered)) >= file.mtime(file.path(root, sources[review]))
+    use = which(newer)
+    sources[review[use]] = rendered[use]
+    targets[review[use]] = file.path(to, companion)[use]
+  }
+  relative = sources
   if (!is.null(blank)) targets = c(targets, file.path(to, basename(blank)))
   if (anyDuplicated(tolower(targets))) cli::cli_abort("Duplicate staging destinations.")
   if (any(tolower(dirname(targets)) %in% tolower(targets))) {
     cli::cli_abort("A staging destination cannot be both a file and a directory.")
   }
-  peer_stage_check(root, sources)
   peer_stage_check(dest, targets)
   sources = file.path(root, sources)
   if (!is.null(blank)) {
@@ -135,9 +143,8 @@ peer_stage = function(org, roster, path, local_root, output_dir,
     assignee = if (step == "assign") rows$rev else rows$aut
     routing = list(org = org, root = dest, step = step, category = category,
                    recipient = c(rep(assignee, each = length(paths)), rep(assignee, length(blank))),
-                   pairing = digest::digest(rows), relative = c(
-                     file.path(rep(from, each = length(paths)), rep(paths, times = length(from))),
-                     rep(NA_character_, length(blank) * nrow(rows))))
+                   pairing = digest::digest(rows),
+                   relative = c(relative, rep(NA_character_, length(blank) * nrow(rows))))
     attr(manifest, "publication") = routing
     attr(manifest, "fingerprint") = digest::digest(list(targets, src, routing), algo = "sha256")
   }
