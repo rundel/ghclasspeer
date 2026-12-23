@@ -27,9 +27,9 @@ test_that("local assignment and return agree with simulated uploads byte for byt
       tibble::tibble(path = c("aut1/data/x.bin", "aut2/data/x.bin", "aut1/review.Rmd",
                               "aut2/review.Rmd"), sha = "other")
     },
-    repo_get_file = function(repo, path, ...) {
-      if (endsWith(repo, "-review")) return(remote[[file.path(basename(repo), path)]])
-      ghclass::read_bin_file(file.path("in", basename(repo), path))
+    github_api_repo_get_file = function(repo, path, ...) {
+      if (endsWith(repo, "-review")) return(mock_contents(remote[[file.path(basename(repo), path)]]))
+      mock_contents(ghclass::read_bin_file(file.path("in", basename(repo), path)))
     },
     issue_create = function(...) list(),
     .package = "ghclass"
