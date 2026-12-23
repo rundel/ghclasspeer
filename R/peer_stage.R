@@ -13,18 +13,22 @@
 #' @param preview If `TRUE`, only report the plan. If `FALSE`, copy missing
 #'   destinations after checking all rows. Existing files are never overwritten.
 #' @return A tibble with the source, relative destination, source and destination
-#'   checksums, and status for each file. Status is `missing` for an absent
+#'   checksums, and status for each file. `input_md5` is the original checksum.
+#'   `source_md5` identifies the bytes selected for distribution after any
+#'   metadata removal. `redacted` flags modified copies. Author fields are
+#'   checked on assignment only. Status is `missing` for an absent
 #'   source, `conflict` for a different destination, `unchanged` for identical
 #'   files, `new` for proposed copies and `copied` for completed copies.
 #' @export
 peer_stage = function(org, roster, path, local_root, output_dir,
                       step = c("assign", "return"), prefix = "", suffix = "",
                       local_path_review = NULL, form_review = NULL,
-                      local_path_rating = NULL, double_blind = TRUE, preview = TRUE) {
+                      local_path_rating = NULL, double_blind = TRUE, preview = TRUE,
+                      strip_author = TRUE) {
   step = match.arg(step)
   ghclass::arg_is_chr_scalar(org, prefix, suffix, local_root, output_dir)
   ghclass::arg_is_chr_scalar(local_path_review, form_review, local_path_rating, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(preview, double_blind)
+  ghclass::arg_is_lgl_scalar(preview, double_blind, strip_author)
   ghclass::arg_is_chr(path, allow_empty = FALSE)
   if ((step == "assign" && (!is.null(form_review) || !is.null(local_path_rating))) ||
       (step == "return" && !is.null(local_path_review))) {
@@ -78,7 +82,25 @@ peer_stage = function(org, roster, path, local_root, output_dir,
     if (anyNA(sums)) cli::cli_abort("Cannot read all staging files.")
     unname(sums[match(x, unique_paths)])
   }
-  src = hashes(sources)
+  input = hashes(sources)
+  copies = sources
+  if (step == "assign") {
+    candidates = seq_along(sources) <= length(rows$aut) * length(paths) &
+      !is.na(input) & tolower(fs::path_ext(sources)) %in% c("rmd", "qmd")
+    scratch = withr::local_tempdir()
+    for (source in unique(sources[candidates])) {
+      original = ghclass::read_bin_file(source)
+      value = peer_without_fields(original, source, c("author", "authors"), strip_author)
+      if (!identical(value, original)) {
+        file = tempfile(tmpdir = scratch)
+        writeBin(value, file)
+        copies[candidates & sources == source] = file
+      }
+    }
+  }
+  src = input
+  redacted = copies != sources
+  if (any(redacted)) src[redacted] = hashes(copies[redacted])
   dst = hashes(files)
   status = ifelse(is.na(src), "missing", ifelse(is.na(dst), "new",
                   ifelse(src == dst, "unchanged", "conflict")))
@@ -89,14 +111,15 @@ peer_stage = function(org, roster, path, local_root, output_dir,
     copy = which(status == "new")
     if (length(copy)) {
       fs::dir_create(unique(dirname(files[copy])), mode = "0700")
-      fs::file_copy(sources[copy], files[copy], overwrite = FALSE)
+      fs::file_copy(copies[copy], files[copy], overwrite = FALSE)
       dst[copy] = hashes(files[copy])
       if (any(src[copy] != dst[copy])) cli::cli_abort("A staged file differs from its source.")
       status[copy] = "copied"
     }
   }
   manifest = tibble::tibble(source = sources, destination = targets, source_md5 = src,
-                            destination_md5 = dst, status = status)
+                            destination_md5 = dst, status = status,
+                            input_md5 = input, redacted = redacted)
   if (!preview) {
     assignee = if (step == "assign") rows$rev else rows$aut
     category = c(rep(c(rep("assignment", length(path)), rep("review", length(form_review))),
