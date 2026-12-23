@@ -4,7 +4,7 @@
 [![R-CMD-check](https://github.com/rundel/ghclasspeer/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/rundel/ghclasspeer/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
-> **Status: experimental and untested.** This package is a work-in-progress port of the peer review workflow from the `peer_review` branch of [ghclass](https://github.com/rundel/ghclass) into a standalone sister package. None of the functions have been exercised against a live course yet — expect rough edges, and please do not rely on this in production until it has been validated.
+> **Experimental.** The package has offline tests and simulated GitHub tests. A full cycle in a live course still needs validation.
 
 `ghclasspeer` extends [ghclass](https://github.com/rundel/ghclass) with tools for setting up, distributing, collecting, and scoring peer review assignments for courses hosted on GitHub.
 
@@ -15,7 +15,7 @@
 remotes::install_github("rundel/ghclasspeer")
 ```
 
-Requires `ghclass (>= 0.4.0)`.
+Use the development version of `ghclass` (0.4.2.9000 or later). The package declares `rundel/ghclass` as its remote dependency.
 
 ## Usage
 
@@ -29,7 +29,49 @@ A typical peer review cycle uses these exported functions in roughly this order:
 6. `peer_return()` — return completed review feedback to authors and open rating issues.
 7. `peer_score_review()` / `peer_score_rating()` — collect scores from completed forms into a CSV.
 
-Each function is documented with `?peer_*`. All functions assume you have a configured GitHub token — see `ghclass::github_set_token()`.
+Each function is documented with `?peer_*`. GitHub operations require a configured token. See `ghclass::github_set_token()`.
+
+## Preview local distribution
+
+With assignment folders such as `snapshots/hw1-alice/`, preview each copy
+before creating a separate set of reviewer folders.
+
+```r
+plan = ghclasspeer::peer_stage(
+  "course", "roster.csv", path = c("work.R", "data/input.csv"),
+  local_root = "snapshots", output_dir = "review-packets",
+  prefix = "hw1-", local_path_review = "review.Rmd"
+)
+table(plan$status)
+```
+
+Repeat with `preview = FALSE` to copy. To stage feedback, set
+`step = "return"`, use the completed reviewer folders as `local_root`,
+and supply `form_review = "review.Rmd"` in place of `local_path_review`.
+Choose a separate output directory for authors. Keep the plan private.
+Staging never publishes files or creates issues.
+
+## Score existing local folders
+
+Roster and form generation run offline. To collect scores offline too, point
+`local_root` at a directory with one folder per repository. For example, if
+Bob reviews `aut1` for Alice as `rev1`, the two relevant files would be
+`hw1-review-bob/aut1/review.Rmd` and `hw1-alice/rev1/rating.Rmd`.
+
+```r
+reviews = ghclasspeer::peer_score_review(
+  "course", "roster.csv", "review.Rmd", prefix = "hw1-",
+  local_root = "snapshots", write_csv = FALSE
+)
+ratings = ghclasspeer::peer_score_rating(
+  "course", "roster.csv", "rating.Rmd", prefix = "hw1-",
+  local_root = "snapshots", write_csv = FALSE
+)
+```
+
+Local scoring reads the files as they are on disk. It never refreshes folders
+or falls back to GitHub. Keep snapshots and results private. See the
+[review notes](REVIEW.md) for limitations and proposed next steps.
 
 ## License
 
