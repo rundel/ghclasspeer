@@ -69,11 +69,66 @@ peer_files = function(repos, branch) {
   }), repos)
 }
 
+peer_check_paths = function(paths) {
+  if (!length(paths) || any(!nzchar(trimws(paths))) || any(endsWith(paths, "/"))) {
+    cli::cli_abort("Supply nonempty file paths without a trailing slash.")
+  }
+}
+
+peer_warn_hidden = function(paths) {
+  hidden = unique(paths[grepl("(^|/)[.]", paths)])
+  if (length(hidden)) {
+    cli::cli_warn(c(
+      "Explicitly selected hidden paths include {.file {hidden}}.",
+      "i" = "These files will be included. Check them for secrets and identifying information."
+    ))
+  }
+}
+
 repo_files_select = function(files, exclude_pattern) {
   paths = files[["path"]][files[["type"]] == "blob"]
-  paths = paths[!grepl("/", paths)]
+  paths = paths[!startsWith(paths, ".") & !grepl("/", paths)]
   if (!length(exclude_pattern)) return(paths)
   paths[!grepl(paste(utils::glob2rx(exclude_pattern), collapse = "|"), paths)]
+}
+
+# The text reader drops trailing NUL bytes even when no decoding error occurs.
+peer_download_bytes = function(repo, path, branch, files) {
+  fail = function(reason) {
+    cli::cli_abort(c(
+      "Cannot transfer {.file {path}} from {.val {repo}}. {reason}",
+      "i" = "For large files, use {.fn peer_sync}, {.fn peer_stage} and {.fn peer_publish}."
+    ))
+  }
+  limit = 1024^2
+  index = match(path, files[["path"]])
+  size = files[["size"]][index]
+  type = files[["type"]][index]
+  if ((!is.null(type) && !isTRUE(type == "blob")) ||
+      isTRUE(files[["mode"]][index] == "120000")) {
+    fail("Expected a regular file.")
+  }
+  if (isTRUE(size > limit)) fail("This file exceeds the 1 MiB API transfer limit.")
+
+  file = ghclass::github_api_repo_get_file(repo, path, branch = branch)
+  reported = file[["size"]]
+  payload = file[["content"]]
+  if (!is.numeric(reported) || length(reported) != 1L || !is.finite(reported) ||
+      reported < 0 || (!is.null(size) && !isTRUE(size == reported))) {
+    fail("Missing or inconsistent file size.")
+  }
+  if (reported > limit) fail("This file exceeds the 1 MiB API transfer limit.")
+  if (!identical(file[["encoding"]], "base64") ||
+      !is.character(payload) || length(payload) != 1L || is.na(payload)) {
+    fail("Expected base64 file contents.")
+  }
+  payload = gsub("[\r\n]", "", payload)
+  bytes = base64enc::base64decode(payload)
+  if (length(bytes) != reported ||
+      !identical(paste(base64enc::base64encode(bytes), collapse = ""), payload)) {
+    fail("Incomplete or invalid file contents.")
+  }
+  bytes
 }
 
 peer_download = function(repo, files, paths, branch, folder = NULL, strict = FALSE) {
@@ -85,9 +140,7 @@ peer_download = function(repo, files, paths, branch, folder = NULL, strict = FAL
       cli::cli_warn("Missing {.file {path}} in {.val {repo}}.")
       next
     }
-    value = ghclass::repo_get_file(repo, path, branch = branch, include_details = FALSE)
-    if (is.null(value)) cli::cli_abort("Failed to download {.file {path}} from {.val {repo}}.")
-    out[[name]] = value
+    out[[name]] = peer_download_bytes(repo, path, branch, files)
   }
   out
 }
@@ -111,8 +164,7 @@ peer_upload = function(repo, files, folder, content, category, message, branch,
     changed = !is.null(original) && !identical(peer_bytes(original), peer_bytes(value))
     existing = resume && !is.na(index)
     if (existing) {
-      current = ghclass::repo_get_file(repo, path, branch = branch, include_details = FALSE)
-      if (is.null(current)) cli::cli_abort("Could not verify {.file {path}} in {.val {repo}}.")
+      current = peer_download_bytes(repo, path, branch, files)
       if (identical(peer_bytes(current), peer_bytes(value))) {
         return(tibble::tibble(repo = repo, path = path, target_folder = folder,
                               category = category, commit_sha = NA_character_, previous_edit = changed))

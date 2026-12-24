@@ -1,5 +1,13 @@
 # ghclasspeer 0.0.0.9000
 
+* Assignment skips hidden files by default and removes R Markdown and Quarto author metadata from copies.
+* API downloads preserve trailing zero bytes and reject oversized or inconsistent responses.
+* Use `peer_roster_create_team()` for shared submissions and individual reviewers.
+* Use `peer_return_rating()` to preview and share aggregate ratings.
+* Forms accept output directories and review forms support per-question rubrics.
+* Returned feedback supports `strip_score` and `prefer_markdown`.
+* Repository setup distinguishes existing labels from errors.
+
 * Both scoring functions accept `local_root` for offline collection.
 * Score collection handles CSV rosters and blank fields and disables expression evaluation.
 * Roster generation prevents self-review in two-person classes.

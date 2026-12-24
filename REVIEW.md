@@ -1,8 +1,30 @@
 # ghclasspeer review and local workflow
 
-Updated 2026-12-23 for 0.0.0.9000
+Updated 2026-12-24 for 0.0.0.9000
 
 **Pilot complete.** Roster creation, form generation, local assignment and return staging, and both score collectors can run without a GitHub token. Publishing, permissions, supplemental uploads and notifications still require GitHub. A private pilot verified synchronization and publishing with synthetic submissions.
+
+## Issue branches and verification
+
+Each number maps to a local branch named `issue-N`. Read each row from
+left to right for the order to review dependent changes. The combined
+branch is `peer-review-integration`. GitHub issue states are unchanged.
+
+| Branch order | Outcome and follow-up |
+| --- | --- |
+| #13 → #10 → #9 → #12 → #6 → #15 | Preserve trailing zero bytes, validate download sizes, skip empty selections and exclude hidden files by default. Explicit hidden paths warn. Tests count requests and the benchmark models a course budget. Use local staging for files over 1 MiB. Earlier successful uploads can remain after a failure. |
+| #11 → #5 → #14 | Strip top-level author fields in Rmd and Qmd assignment copies by default. On return, opt into removing YAML params or preferring an existing Markdown companion. Score removal takes precedence. Timestamps only approximate freshness. Inspect text, file names and rendered output for identifying details and scores. |
+| #7 → #4 → #2 | Preserve directory names, print question limits and share mean ratings through private review repositories. Preview first. Each category needs at least two distinct authors. Review access and raise the minimum for small groups. |
+| #1 → #16 | Confirm balanced rotations and support teams with individual reviewers. The first listed team member is the contact for shared return issues. Use long ratings for individual reviewers. |
+| #3 | Verify history-free grouped publication via local Git. A separate Git Trees API implementation remains out of scope unless API-only grouped commits are needed. |
+| #8 | Handle existing labels on reruns and report other creation failures. Verify against the target organization's permissions before a live course. |
+| #17 | Exercise the development ghclass token fallback with mocks. Git transport credentials and a credential-store-only machine still need live verification. |
+
+Offline integration tests passed 570 expectations with development ghclass.
+A six-student simulation with three reviewers each, four files, half the
+reviewers editing and one retry used 390 REST requests via the API and 26
+with local staging and publishing. Scores, recipients and checksums agreed.
+The platform checks and live pilot below predate these issue branches.
 
 ## Completed
 
@@ -164,3 +186,17 @@ This reduced simulated REST requests by about 89%. Git transport still requires 
 - [ ] Windows remains unverified. All three connected machines reported Linux and no Windows VM was available locally. No package branch was pushed for CI.
 - [ ] A separate student account would be needed to test permission isolation from a student's perspective. This trial used only the owner's account.
 - [ ] Course-scale throughput and issue throttling remain unverified. Network failures and rate limits were simulated. The pilot intentionally interrupted one notification without deliberately triggering a GitHub rate limit.
+
+### Estimating API demand for a course (#15)
+
+Run `Rscript tools/benchmark-cycle.R 30 2 4 4096 0.5 1000` from the package root
+to simulate 30 students with two reviewers each, four submission files (one
+script plus three 4096-byte binaries), half the reviewers editing the script,
+and 1000 remaining requests. Omit the last argument to skip the budget check.
+With no arguments the script compares 100 and 300 students.
+
+Compare the per-phase totals to the budget available before starting. The
+script checks scores, recipients and output checksums across workflows.
+It assumes repositories already exist. Timings cover local computation and
+filesystem work with mocked requests, excluding network latency, Git and
+GitHub throttling. Leave headroom for setup, retries and other API clients.

@@ -16,6 +16,9 @@ peer_scores = function(org, roster, form, prefix, suffix, write_csv, local_root,
   tags = format_rev(prefix, suffix)
   rdf = peer_roster_format_cols(org, roster, prefix, suffix, tags$prefix_review, tags$suffix_review)
   if (rating) {
+    if (layout == "wide" && "team_members" %in% names(roster)) {
+      cli::cli_abort("Use {.code layout = 'long'} for individual ratings of team reviews.")
+    }
     repos = rdf$repo_aut
     folders = if (double_blind) rdf$rev_no else rdf$rev
     users = rdf$rev
@@ -84,8 +87,7 @@ peer_scores = function(org, roster, form, prefix, suffix, write_csv, local_root,
   out
 }
 
-peer_score_fields = function(template, rubric) {
-  fields = NULL
+peer_score_fields = function(template, rubric, fields = NULL) {
   if (!is.null(template)) {
     ghclass::arg_is_chr_scalar(template)
     if (!fs::is_file(template)) cli::cli_abort("Missing template {.file {template}}.")

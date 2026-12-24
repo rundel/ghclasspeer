@@ -11,9 +11,9 @@ test_that("a retry after failed issues verifies uploads and skips closed notific
       if (!endsWith(repo, "-review")) return(tibble::tibble(path = "work.R", type = "blob"))
       tibble::tibble(path = names(files[[basename(repo)]]))
     },
-    repo_get_file = function(repo, path, ...) {
-      if (path == "work.R") return("source")
-      files[[basename(repo)]][[path]]
+    github_api_repo_get_file = function(repo, path, ...) {
+      if (path == "work.R") return(mock_contents("source"))
+      mock_contents(files[[basename(repo)]][[path]])
     },
     ghclass_api_v3_req = function(endpoint, repo, path = NULL, content = NULL, ...) {
       if (startsWith(endpoint, "PUT")) {
@@ -56,10 +56,10 @@ test_that("a return stopped after the baseline can safely finish its edit", {
       }
       tibble::tibble(path = c("work.R", names(dest[[repo]])), sha = "base")
     },
-    repo_get_file = function(repo, path, ...) {
-      if (endsWith(repo, "-review")) return("edited")
-      if (path == "work.R") return("base")
-      dest[[repo]][[path]]
+    github_api_repo_get_file = function(repo, path, ...) {
+      if (endsWith(repo, "-review")) return(mock_contents("edited"))
+      if (path == "work.R") return(mock_contents("base"))
+      mock_contents(dest[[repo]][[path]])
     },
     ghclass_api_v3_req = function(...) list(),
     issue_create = function(repo, body, ...) {
@@ -69,6 +69,7 @@ test_that("a return stopped after the baseline can safely finish its edit", {
     .package = "ghclass"
   )
   local_mocked_bindings(peer_repo_put_file = function(repo, path, content, message, branch, sha) {
+    content = rawToChar(content)
     writes <<- c(writes, content)
     if (length(writes) == 2) return(list(error = simpleError("interrupted upload")))
     if (content == "edited") expect_identical(sha, "base")
@@ -90,7 +91,7 @@ test_that("a return stopped after the baseline can safely finish its edit", {
 test_that("resume fails safely on ambiguous issues or conflicting files", {
   local_mocked_bindings(
     ghclass_api_v3_req = function(...) list(list(title = "Assigning review", body = "Unrelated")),
-    repo_get_file = function(...) "student work",
+    github_api_repo_get_file = function(...) mock_contents("student work"),
     .package = "ghclass"
   )
   local_mocked_bindings(peer_repo_put_file = function(...) stop("unexpected write"))

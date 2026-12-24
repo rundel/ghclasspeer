@@ -38,6 +38,16 @@ peer_roster_process.data.frame = function(roster) {
     ghclass::cli_stop("Each author needs a unique, nonempty folder name in {.field user_random}.")
   }
   reviewers = as.matrix(roster[cols])
+  if ("team_members" %in% names(roster)) {
+    members = peer_team_members(roster)
+    if (any(!reviewers %in% unlist(members)) ||
+        any(vapply(seq_along(members), function(i) {
+          any(reviewers[i, ] %in% members[[i]]) || anyDuplicated(reviewers[i, ]) > 0
+        }, logical(1)))) {
+      cli::cli_abort("Assign distinct reviewers from other teams.")
+    }
+    return(roster)
+  }
   if (any(!reviewers %in% ids) || any(reviewers == ids) ||
       any(apply(reviewers, 1, anyDuplicated) > 0)) {
     ghclass::cli_stop("Reviewers must be distinct roster IDs other than the author's own ID.")
@@ -93,17 +103,19 @@ peer_roster_format_cols = function(org, roster, prefix, suffix, prefix_review, s
   rows = rep(seq_len(nrow(roster)), each = length(cols))
   reviewers = as.vector(t(as.matrix(roster[cols])))
   aut = roster$user[rows]
-  rev = roster$user[match(reviewers, roster$user_random)]
+  team = "team_members" %in% names(roster)
+  rev = if (team) reviewers else roster$user[match(reviewers, roster$user_random)]
   result = tibble::tibble(
     aut = aut,
     aut_random = roster$user_random[rows],
     repo_aut = paste0(org, "/", prefix, aut, suffix),
     rev = rev,
-    rev_random = reviewers,
+    rev_random = if (team) NA_character_ else reviewers,
     rev_no = rep(cols, nrow(roster)),
     repo_rev = paste0(org, "/", prefix, rev, suffix),
     repo_rev_review = paste0(org, "/", prefix_review, rev, suffix_review)
   )
+  if (team) result$contact = vapply(peer_team_members(roster), "[[", "", 1L)[rows]
   if (any(tolower(result$repo_aut) %in% tolower(result$repo_rev_review))) {
     cli::cli_abort("Author and review repository names overlap. Choose a different prefix or suffix.")
   }

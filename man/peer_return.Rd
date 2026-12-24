@@ -16,7 +16,10 @@ peer_return(
   message = NULL,
   branch = NULL,
   overwrite = FALSE,
-  resume = FALSE
+  resume = FALSE,
+  strip_author = TRUE,
+  strip_score = FALSE,
+  prefer_markdown = FALSE
 )
 }
 \arguments{
@@ -24,7 +27,7 @@ peer_return(
 
 \item{roster}{Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column \code{user} with GitHub user names of authors, a column \code{user_random} with randomized tokens for user names, and one or more \verb{rev*} columns that specify review assignments as values of the vector \code{user_random}.}
 
-\item{path}{Character. File name or vector of file names to be included. Cannot be left empty.}
+\item{path}{Character. File name or vector of file names to be included. Cannot be left empty. Explicitly selected hidden files are shared with a warning.}
 
 \item{form_review}{Character. File name of reviewer feedback form (must be .Rmd document). If \code{NULL}, no review form will be moved back to authors' repositories.}
 
@@ -51,9 +54,41 @@ If a return stopped after the baseline commit, a matching baseline
 permits writing the remaining edits. Previously delivered edits link
 to the file because the original edit commit is unknown.
 This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
+
+\item{strip_author}{Match the setting used by \code{\link[=peer_assign]{peer_assign()}} when
+reconstructing the baseline. This uses the current author submission.
+If authors might edit their work after distribution, use \code{\link[=peer_stage]{peer_stage()}}
+and \code{\link[=peer_publish]{peer_publish()}} to retain the exact distributed baseline.}
+
+\item{strip_score}{If \code{TRUE}, remove the entire top-level YAML \code{params}
+field from returned review forms only. The reviewer's R Markdown file
+remains available for scoring. The default \code{FALSE} shares those scores.
+Inspect prose, linked files and other metadata for scores before sharing.}
+
+\item{prefer_markdown}{If \code{TRUE}, return a sibling \code{.md} file instead of
+the reviewer's \code{.Rmd} when the companion is at least as recent. Each
+available pair requires two latest-commit lookups on GitHub. Local
+staging uses modification times, which can change during checkout.
+Missing or older companions and unknown timestamps fall back to the
+R Markdown source. \code{strip_score = TRUE} always uses the redacted source.
+No code is run and no assets are copied automatically. Check freshness,
+relative links, images and identifying text yourself. Continue to score
+the original \code{.Rmd} with \code{\link[=peer_score_review]{peer_score_review()}}.}
 }
 \description{
 \code{peer_return()} returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via \code{local_path_rating}), ii) moves completed review (if specified via \code{form_review}) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via \code{path} and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
+}
+\details{
+The API transfer path reads regular files up to 1 MiB (1,048,576 bytes)
+and checks decoded byte counts before uploading them. For larger files,
+use \code{\link[=peer_sync]{peer_sync()}}, \code{\link[=peer_stage]{peer_stage()}} and \code{\link[=peer_publish]{peer_publish()}}. An error can leave
+files from earlier transfers in place.
+
+Use the original roster and file names throughout the cycle.
+The instructor guide walks through a sample task with \code{work.Rmd},
+\code{review.Rmd} and \code{rating.Rmd}. Resolve conflicting edits privately before
+retrying. Changing the score setting cannot remove earlier copies from
+repository history.
 }
 \examples{
 \dontrun{

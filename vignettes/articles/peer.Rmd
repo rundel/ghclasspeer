@@ -269,3 +269,25 @@ Each offline scoring pass saves one file request per pairing, or 200
 requests for 100 students with two reviewers each. Acquiring snapshots
 has its own cost. The GitHub distribution and return calls above still
 use the API, so limit the file list to what reviewers need.
+
+## One submission per team
+
+For a project with ten teams of four, create one assignment repository per
+team and grant its members access before starting peer review. Use the team
+slug as the part of the repository name between the prefix and suffix.
+For example, the first team below submits to `project-team1`.
+
+```r
+teams = ghclasspeer::peer_roster_create_team(
+  n_rev = 4, user = paste0("student", 1:40),
+  team = rep(paste0("team", 1:10), each = 4), seed = 42
+)
+```
+
+Pass `teams` as the roster and `prefix = "project-"` throughout the workflow.
+Each student reviews one other team's submission in an individual review
+repository. Each team receives four reviews in its shared repository.
+The first listed member is the contact for the return issue. Review scores
+are per team. Have the team agree on one rating per review and collect
+ratings with `layout = "long"` for individual reviewer results.
+Keep the roster private because it contains membership and reviewer logins.

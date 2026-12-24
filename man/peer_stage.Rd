@@ -17,7 +17,10 @@ peer_stage(
   form_review = NULL,
   local_path_rating = NULL,
   double_blind = TRUE,
-  preview = TRUE
+  preview = TRUE,
+  strip_author = TRUE,
+  strip_score = FALSE,
+  prefer_markdown = FALSE
 )
 }
 \arguments{
@@ -25,7 +28,8 @@ peer_stage(
 
 \item{roster}{Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column \code{user} with GitHub user names of authors, a column \code{user_random} with randomized tokens for user names, and one or more \verb{rev*} columns that specify review assignments as values of the vector \code{user_random}.}
 
-\item{path}{Explicit relative assignment file paths. Nested paths are allowed.}
+\item{path}{Explicit relative assignment file paths. Nested paths are allowed.
+Explicitly selected hidden files are included with a warning.}
 
 \item{local_root}{Directory containing snapshots named after each repository.}
 
@@ -47,10 +51,35 @@ peer_stage(
 
 \item{preview}{If \code{TRUE}, only report the plan. If \code{FALSE}, copy missing
 destinations after checking all rows. Existing files are never overwritten.}
+
+\item{strip_author}{Remove top-level \code{author} and \code{authors} fields from
+R Markdown and Quarto submission copies. Defaults to \code{TRUE}. Set to
+\code{FALSE} to retain those fields with a warning. A malformed or ambiguous
+YAML header can stop distribution. No student expressions are evaluated.
+Check filenames, prose, linked assets and other metadata separately.
+Use \code{\link[=peer_stage]{peer_stage()}} to preview changes before sharing files.}
+
+\item{strip_score}{If \code{TRUE}, remove the entire top-level YAML \code{params}
+field from returned review forms only. The reviewer's R Markdown file
+remains available for scoring. The default \code{FALSE} shares those scores.
+Inspect prose, linked files and other metadata for scores before sharing.}
+
+\item{prefer_markdown}{If \code{TRUE}, return a sibling \code{.md} file instead of
+the reviewer's \code{.Rmd} when the companion is at least as recent. Each
+available pair requires two latest-commit lookups on GitHub. Local
+staging uses modification times, which can change during checkout.
+Missing or older companions and unknown timestamps fall back to the
+R Markdown source. \code{strip_score = TRUE} always uses the redacted source.
+No code is run and no assets are copied automatically. Check freshness,
+relative links, images and identifying text yourself. Continue to score
+the original \code{.Rmd} with \code{\link[=peer_score_review]{peer_score_review()}}.}
 }
 \value{
 A tibble with the source, relative destination, source and destination
-checksums, and status for each file. Status is \code{missing} for an absent
+checksums, and status for each file. \code{input_md5} is the original checksum.
+\code{source_md5} identifies the bytes selected for distribution after any
+metadata removal. \code{redacted} flags modified copies. Author fields are
+checked on assignment only. Status is \code{missing} for an absent
 source, \code{conflict} for a different destination, \code{unchanged} for identical
 files, \code{new} for proposed copies and \code{copied} for completed copies.
 }

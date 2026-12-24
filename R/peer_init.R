@@ -6,8 +6,8 @@
 #' @param roster Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column `user` with GitHub user names of authors, a column `user_random` with randomized tokens for user names, and one or more `rev*` columns that specify review assignments as values of the vector `user_random`.
 #' @param prefix Character. Common repository name prefix.
 #' @param suffix Character. Common repository name suffix.
-#' @param verbose Logical. Whether information about label creation should be given, defaults to `FALSE`. Issues can still be created even labels were not applied to a particular repository.
-#' @param show_label_result Logical. Whether a tibble with details on the creation of labels should be returned, defaults to `FALSE`.
+#' @param verbose Logical. Whether information about label creation should be given, defaults to `FALSE`. Unexpected label failures warn even when quiet. Rate limits stop setup.
+#' @param show_label_result Logical. Whether to return per-label results. The `status` column distinguishes `created`, `existing` and `failed`. Defaults to `FALSE`.
 #'
 #' @examples
 #' \dontrun{
