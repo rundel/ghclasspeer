@@ -27,7 +27,7 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
                                    overwrite = FALSE,
                                    allow_comment = FALSE) {
   ghclass::arg_is_chr(category)
-  stopifnot(all(category %in% c("helpfulness", "accuracy", "fairness")))
+  stopifnot(length(category) > 0, !anyDuplicated(category), all(category %in% c("helpfulness", "accuracy", "fairness")))
 
   stopifnot(!is.null(fname))
   if (grepl("\\s+", fname)) {
@@ -39,8 +39,8 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
 
   # YAML
   yaml_txt = sprintf(
-    "---\ntitle: \"%s\"\noutput: %s\nparams:\n%s\n---\n\n\n",
-    title,
+    "---\ntitle: %s\noutput: %s\nparams:\n%s\n---\n\n\n",
+    encodeString(title, quote = '"'),
     output,
     paste(paste0("  ", category, ": [INSERT SCORE]"), collapse = "\n")
   )

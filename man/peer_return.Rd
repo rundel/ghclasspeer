@@ -15,7 +15,8 @@ peer_return(
   suffix = "",
   message = NULL,
   branch = NULL,
-  overwrite = FALSE
+  overwrite = FALSE,
+  resume = FALSE
 )
 }
 \arguments{
@@ -29,20 +30,29 @@ peer_return(
 
 \item{local_path_rating}{Character. Local file path of rating feedback form to be added (must be .Rmd document), defaults to \code{NULL}. If \code{NULL}, no rating form will be added to authors' repositories.}
 
-\item{double_blind}{Logical. Specifies whether review is conducted double-blind (i.e. neither reviewer nor author can identify each other), or single-blind (i.e. authors remain anonymous but reviewer identities are revealed). If \code{double_blind = TRUE}, reviewer folders are identified by the anonymized user IDs in the roster's \code{user_random} column. If \code{double_blind = FALSE}, reviewer folders are identified by the original user names. Defaults to \code{TRUE}.}
+\item{double_blind}{Logical. Specifies whether review is conducted double-blind (i.e. neither reviewer nor author can identify each other), or single-blind (i.e. authors remain anonymous but reviewer identities are revealed). If \code{double_blind = TRUE}, reviewer folders are identified by reviewer slots such as \code{rev1}. If \code{double_blind = FALSE}, reviewer folders are identified by the original user names. Defaults to \code{TRUE}.}
 
 \item{prefix}{Character. Common repository name prefix.}
 
 \item{suffix}{Character. Common repository name suffix.}
 
-\item{message}{Character. Commit message, defaults to "Assigning review."}
+\item{message}{Character. Commit message, defaults to a message describing the file.}
 
 \item{branch}{Character. Name of branch the file should be committed to. If \code{NULL} (the default), the repository's default branch is used.}
 
-\item{overwrite}{Logical. Whether existing files in reviewers' repositories should be overwritten, defaults to \code{FALSE}.}
+\item{overwrite}{Logical. Whether existing files in authors' repositories should be overwritten, defaults to \code{FALSE}.}
+
+\item{resume}{Logical. Retry an interrupted run with the same roster, files
+and branch. Use only for repositories dedicated to this assignment.
+A matching open or closed workflow issue skips the entire destination.
+For remaining destinations, verify existing files against the intended
+content before notifying students. Stop on conflicts or unreadable files.
+If a return stopped after the baseline commit, a matching baseline
+permits writing the remaining edits. Previously delivered edits link
+to the file because the original edit commit is unknown.
+This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
 }
 \description{
-#' \code{peer_assign} adds files from authors' repositories to review repositories. The function creates an issue on the reviewers' repositories informing them that the review files are available and creates links to the relevant documents.
 \code{peer_return()} returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via \code{local_path_rating}), ii) moves completed review (if specified via \code{form_review}) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via \code{path} and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
 }
 \examples{

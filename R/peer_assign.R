@@ -5,13 +5,20 @@
 #' @param org Character. Name of GitHub Organization.
 #' @param roster Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column `user` with GitHub user names of authors, a column `user_random` with randomized tokens for user names, and one or more `rev*` columns that specify review assignments as values of the vector `user_random`.
 #' @param path Character. File name or vector of file names to be included. If `NULL`, all files not contained in folders, except `.gitignore`, `.Rhistory`, `.Rproj`, `*.html`, `*.md`, and `*.pdf` will be moved to the reviewers' repositories.
-#' @param local_path_review Character. Local file path of review feedback form to be added (must be .Rmd document), defaults to `NULL`. If `NULL`, no review form will be added to authors' repositories.
+#' @param local_path_review Character. Local file path of review feedback form to be added (must be .Rmd document), defaults to `NULL`. If `NULL`, no review form will be added to reviewers' repositories.
 #' @param prefix Character. Common repository name prefix.
 #' @param suffix Character. Common repository name suffix.
 #' @param exclude_pattern Character. File extensions of files to not be moved to reviewer repositories if `path` is `NULL`, defaults to `c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf")`.
-#' @param message Character. Commit message, defaults to "Assigning review."
+#' @param message Character. Commit message, defaults to a message describing the file.
 #' @param branch Character. Name of branch the file should be committed to. If `NULL` (the default), the repository's default branch is used.
 #' @param overwrite Logical. Whether existing files in reviewers' repositories should be overwritten, defaults to `FALSE`.
+#'
+#' @param resume Logical. Retry an interrupted run with the same roster, files
+#'   and branch. Use only for repositories dedicated to this assignment.
+#'   A matching open or closed workflow issue skips the entire destination.
+#'   For remaining destinations, verify existing files against the intended
+#'   content before notifying students. Stop on conflicts or unreadable files.
+#'   This requires extra GitHub reads and cannot be combined with `overwrite`.
 #'
 #' @examples
 #' \dontrun{
@@ -19,7 +26,7 @@
 #' org = "ghclass-test",
 #' roster = "hw2_roster_seed12345.csv",
 #' path = c("hw2_task.Rmd", "iris_data.csv"),
-#' form_review = "hw2_review.Rmd",
+#' local_path_review = "hw2_review.Rmd",
 #' prefix = "hw2-"
 #' )
 #' }
@@ -31,108 +38,44 @@
 peer_assign = function(org, roster, path = NULL, local_path_review = NULL,
                        prefix = "", suffix = "",
                        exclude_pattern = c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf"),
-                       message = NULL,  branch = NULL, overwrite = FALSE) {
+                       message = NULL, branch = NULL, overwrite = FALSE,
+                       resume = FALSE) {
 
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(local_path_review, message, branch, allow_null = TRUE)
   ghclass::arg_is_chr(path, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(overwrite)
+  ghclass::arg_is_lgl_scalar(overwrite, resume)
 
-  prefix_review = format_rev(prefix, suffix)[['prefix_review']]
-  suffix_review = format_rev(prefix, suffix)[['suffix_review']]
+  ghclass::arg_is_chr(exclude_pattern, allow_null = TRUE)
+  tags = format_rev(prefix, suffix)
+  rdf = peer_roster_expand(org, roster, prefix, suffix, tags$prefix_review, tags$suffix_review)
+  form = peer_local_form(local_path_review)
+  title = "Assigning review"
+  if (resume) {
+    pending = peer_pending_repos(rdf$repo_rev_review, title, "review", overwrite)
+    if (!length(pending)) return(invisible(NULL))
+    rdf = rdf[rdf$repo_rev_review %in% pending, ]
+  }
+  targets = peer_files(rdf$repo_rev_review, branch)
 
-  rdf = peer_roster_expand(org, roster, prefix, suffix, prefix_review, suffix_review)
+  out = purrr::map_dfr(unique(rdf$repo_aut), function(repo) {
+    rows = rdf[rdf$repo_aut == repo, ]
+    files = ghclass::repo_files(repo, branch = branch)
+    paths = if (is.null(path)) repo_files_select(files, exclude_pattern) else path
+    if (any(paths %in% names(form))) cli::cli_abort("Review form conflicts with an assignment file.")
+    if (resume && !length(paths)) cli::cli_abort("No assignment files found in {.val {repo}}.")
+    content = peer_download(repo, files, paths, branch, strict = resume)
+    if (!length(content)) return(NULL)
+    folder = rows$aut_random[1]
+    purrr::map_dfr(rows$repo_rev_review, function(target) {
+      assignments = peer_upload(target, targets[[target]], folder, content,
+                                "assignment", message, branch, overwrite, resume = resume)
+      review = peer_upload(target, targets[[target]], folder, form,
+                           "review", message, branch, overwrite, resume = resume)
+      rbind(assignments, review)
+    })
+  })
 
-  # Contents of blank review form from local file
-  content_review = local_path_content_grab(local_path = local_path_review,
-                                           check_rmd = TRUE)
-
-  # The `purrr::map_dfr` statement below goes through multiple steps in the
-  # assignment process: i. add review forms (if applicable), determine which
-  # files should be moved from author repositories (if no path is specified
-  # by user), grab the content of the paths, and copy them to each of the
-  # reviewers, and open an issue on reviewers' review repositores.
-  # We keep all the steps in a single iteration over author repositories
-  # in order to reduce calls to the GitHub API, which are limited to 5000
-  # per hour.
-  out = purrr::map_dfr(
-    unique(rdf[['aut']]),
-    function(aut) {
-      sub = rdf[rdf[['aut']] == aut, ]
-      repo_aut = unique(sub[['repo_aut']])
-      repo_rev = unique(sub[['repo_rev_review']])
-      repo_files_aut = ghclass::repo_files(repo = repo_aut, branch = branch)
-
-      repo_folder_rev = unique(sub[['aut_random']])
-      repo_files_rev = ghclass::repo_files(repo = repo_rev, branch = branch)
-
-      # 1. Place rating form
-      # iterates over target_repo, but not content
-      if (length(content_review) > 0) {
-        rv = peer_add_content(
-          target_repo = repo_rev,
-          target_folder = repo_folder_rev,
-          target_files = repo_files_rev,
-          content = content_review,
-          category = "review",
-          message = "Adding review form",
-          branch = branch,
-          overwrite = overwrite
-        )
-
-        # Keeping track of added files manually to reduce API calls
-        # repo_files_rev_patch is used in peer_add_content below to check whether
-        # whether file exists on reviewer repository
-        repo_files_rev_patch = unique(rbind(repo_files_rev,
-                                            rv[names(rv) %in% names(repo_files_rev)]))
-
-      } else {
-        repo_files_rev = repo_files_rev
-      }
-
-      # 2. Copy files to reviewers
-      ## i.  Select paths
-      if (is.null(path)) {
-        path = repo_files_select(
-          repo = repo_aut,
-          repo_files = repo_files_aut,
-          exclude_pattern = exclude_pattern,
-          branch = branch
-        )
-      }
-
-      ## ii. Grab content
-      content_repo = repo_path_content_grab(
-        repo = repo_aut,
-        path = path,
-        repo_files = repo_files_aut,
-        branch = branch
-      )
-
-      ## iii. Place content
-      mr = peer_add_content(
-        target_repo = repo_rev,
-        target_folder = repo_folder_rev,
-        target_files = repo_files_rev_patch,
-        content = content_repo,
-        category = "assignment",
-        message = "Adding assignment files",
-        branch = branch,
-        overwrite = overwrite
-      )
-
-      rbind(rv, mr)
-    }
-  )
-
-  # 3. Create issue
-  peer_issue_create(
-    out = out,
-    title = "Assigning review",
-    step = "review",
-    org = org,
-    prefix = prefix,
-    suffix = suffix,
-    branch = branch
-  )
+  assignees = stats::setNames(rdf$rev, rdf$repo_rev_review)
+  peer_issue_create(out, title, "review", assignees, branch)
 }

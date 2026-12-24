@@ -2,114 +2,141 @@
 title: "Peer review instructions for students"
 output: rmarkdown::html_vignette
 author: "Therese Anders and Mine Çetinkaya-Rundel"
-date: "2020-08-26"
 vignette: >
   %\VignetteIndexEntry{Peer review instructions for students}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
+You will use two private GitHub repositories for this assignment. In the
+example below, replace `diego` with your GitHub username. Your instructor
+will give you the course organization, assignment name and deadlines.
 
+| What you need to do | Where to work |
+|:---|:---|
+| Submit your assignment | `hw1-diego` |
+| Review your peers' work | `hw1-review-diego` |
+| Read and rate the feedback you receive | `hw1-diego` |
 
+Share your GitHub username with your instructor, accept the course
+invitation and check that you can open your assignment repository.
+If you cannot access a repository or can see another student's private
+repository, contact your instructor privately.
 
+## Submit your assignment
 
+1. Open a local copy of your assignment repository. In RStudio you can
+   create a version control project using the repository URL.
+2. Complete the assignment and save your work in the supplied files.
+   Keep the original file names and folders so your instructor can
+   collect them.
+3. Commit and push your work. Open the assignment repository on GitHub
+   and check that the latest changes appear there before the deadline.
 
-Welcome to Peer review 101, Summer 2019! This course uses GitHub as a platform to submit your assignments and to give/receive feedback from your peers. Please read the instructions below.
+If the assignment is anonymous, check for identifying information in
+the file header, comments, output and local file paths. Your instructor
+can identify your work. Keep other students' work and feedback private.
 
-## Before the start of the assignment
-### Create GitHub account
-If you do not have one already, please create a free [GitHub account](https://github.com).
+## Review your peers' submissions
 
-### Provide GitHub username
-Please enter your GitHub username to the list provided by your instructor.
+Open the **Assigning review** issue in your review repository. Make a
+separate local copy of that repository. You should see a folder for
+each author assigned to you. In this example you have two reviews.
 
-### Accept invitation to class organization
-Your instructor will add you to the `ghclass-test` organization on Github. You will receive an invitation to join to the email address you specified when creating your GitHub account. Please accept the invitation to join the `ghclass-test` organization.
-
-## Assignment
-Your instructor will create a private repository on the `ghclass-test` organization and place the assignment files into this repository. The repository might be called something like `ghclass-test/hw1-username`.
-
-To start the assignment, please complete the following steps:
-
-1. Clone the assignment repository to a local repository by creating a new RStudio Version Control project
-2. Complete the assignment
-3. Commit and push your work to the remote assignment repository
-
-<span style="color:#C70039">**Things to keep in mind**</span>
-
-- <span style="color:#C70039">Save in repository:</span> Please save your work only in the assignment-specific repository created by the instructor. The files will automatically be moved to your peer reviewers once the assignment is complete. If you save files outside this repository, your work may not be submitted for review and grading.
-- <span style="color:#C70039">Don't change file names:</span> Please do not change the names of files in your repository.
-
-## Review
-Once the assignment is complete, the review process begins. Your instructor will create a second repository for you, named something like `ghclass-test/hw1-review-username`.
-
-<img src="imgs/screen_repos.jpg" title="plot of chunk unnamed-chunk-2" alt="plot of chunk unnamed-chunk-2" width="650px" />
-
-
-The new repository contains folders for each of your peers' assignments you are asked to review. Each folder also contains a review form for you to fill out.
-
-<img src="imgs/screen_review.jpg" title="plot of chunk unnamed-chunk-3" alt="plot of chunk unnamed-chunk-3" width="650px" />
-
-You instructor will open an issue in this new repository with a check list of tasks to complete. You will go through the following steps:
-
-1. Clone the review repository to a local repository by creating a new RStudio Version Control project
-2. Review and give comments on the assignment of each of your peers
-3. Fill out review form
-4. Commit and push your work to the remote review repository
-
-### Review assignment
-When reviewing your peers' work, please give them helpful comments and suggestions directly in their assignment file.
-
-### Fill out review form
-The review form is a RMarkdown (`.Rmd`) document. The review form contains review questions to answer for each of your classmates' assignments. On the top of the review form, you will find a so-called [YAML header](https://bookdown.org/yihui/rmarkdown/html-document.html). The review form contains `[INSERT SCORE]` placeholders in the `params` section of the YAML, for example called `q1_score` and `q2_score`. The YAML header might look like this:
-
+```text
+hw1-review-diego/
+  aut1/
+    work.Rmd
+    review.Rmd
+  aut3/
+    work.Rmd
+    review.Rmd
 ```
----
-title: "Reviewer feedback form"
-output: github_document
+
+Work through one folder at a time. Read the submission and follow the
+rubric. If requested, add suggestions directly to the copy of
+`work.Rmd`. Ask the instructor before running unfamiliar code.
+
+Open `review.Rmd` in the same folder and answer the questions. Point
+to a specific part of the submission, explain what you noticed and
+suggest a next step. For example, “The plot shows the two groups clearly.
+Adding units to the vertical axis would help me interpret the difference.”
+
+### Enter scores
+
+At the top of the form, between two lines of dashes, is a section
+called the YAML header. Look for the score fields under `params`.
+
+```yaml
 params:
   q1_score: [INSERT SCORE]
   q2_score: [INSERT SCORE]
----
 ```
 
-Please replace `[INSERT SCORE]` for each of the `q*_score` parameters with the number of points you give the author for each question. A completed YAML header should look like this:
-```
+Replace each entire placeholder, including the brackets, with a number
+that fits the rubric. Keep the field names, spacing and other header
+lines intact. Here is a completed header for a two-question review.
+
+```yaml
 ---
 title: "Reviewer feedback form"
 output: github_document
 params:
-  q1_score: 3
-  q2_score: 1
+  q1_score: 4
+  q2_score: 8
 ---
 ```
 
-## Engage with feedback
-When review process is complete, your instructor will pass your peers' feedback back to your assignment repository. Each reviewer's feedback will be saved in a separate folder, for example called `rev1` for reviewer 1's feeback, `rev2` for reviewer 2's feedback, and so on.
+Enter your name only if your instructor asks for it. Repeat the review
+for every author folder. Commit and push the completed files to the
+**review repository**. Check each form on GitHub. Use the issue
+checklist to track your progress and close it if requested.
 
-<img src="imgs/screen_rating.jpg" title="plot of chunk unnamed-chunk-4" alt="plot of chunk unnamed-chunk-4" width="650px" />
+## Read the feedback on your own assignment
 
+Return to your **assignment repository**. Open the **Returning review**
+issue and pull the changes into your local assignment project. The
+original submission stays at the top level. Each reviewer has a
+separate folder, named by number or username depending on the course.
 
-To finish the assignment, please complete the following steps:
-
-1. Pull the changes from your remote assignment repository into the local copy of your assignment repository
-2. Review the changes the reviewer made directly in your assignment
-3. Fill out the rating form for the feedback you received from your peers
-4. Commit and push your work to the remote assigment repository
-
-You instructor will open an issue in your assignment repository with a check list of tasks to complete.
-
-### Fill out rating form
-The reviewer folders that are created on your assignment repository contain a RMarkdown document with a short questionnaire asking you to rate the feedback you received from your peers. Please enter your score for each category in the YAML header of the form, replacing the `NA`s. A completed form might look like this.
+```text
+hw1-diego/
+  work.Rmd
+  rev1/
+    work.Rmd
+    review.Rmd
+    rating.Rmd
+  rev2/
+    work.Rmd
+    review.Rmd
+    rating.Rmd
 ```
+
+Read each completed `review.Rmd`. Follow the issue links to see edits
+suggested in the copies of `work.Rmd`. Decide which suggestions you
+would use to improve your submission. Ask your instructor if you are
+unsure whether to submit a revision.
+
+### Rate each review if requested
+
+If the folder contains `rating.Rmd`, use it to rate the feedback from
+that reviewer. Consider whether the comments were helpful, accurate
+and fair. Follow the scale on the form, where 1 means strongly disagree
+and 4 means strongly agree. Replace each `[INSERT SCORE]` in the
+header. Your form may include fewer categories.
+
+```yaml
 ---
-title: "Author feedback form"
+title: "Author rating form"
 output: github_document
 params:
   helpfulness: 3
-  accuracy: 2
+  accuracy: 4
   fairness: 4
 ---
 ```
 
-
+Save the rating in the same folder as the review it describes. Leave
+the review itself unchanged. Commit and push your ratings to the
+**assignment repository** and check that the updated files appear on
+GitHub before the deadline.

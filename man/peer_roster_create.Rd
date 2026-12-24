@@ -4,7 +4,7 @@
 \alias{peer_roster_create}
 \title{Create peer review roster}
 \usage{
-peer_roster_create(n_rev, user, seed = NULL, write_csv = TRUE, dir = NULL)
+peer_roster_create(n_rev, user, seed = NULL, write_csv = TRUE, dir = ".")
 }
 \arguments{
 \item{n_rev}{Numeric. Number of reviews per user. Must be larger than zero and smaller
@@ -22,7 +22,7 @@ in the current working directory, defaults to TRUE.}
 \description{
 \code{peer_roster_create} creates data frame of random assignments of author files to
 reviewers. By default, the output is saved to a \code{.csv} file in the current working
-directory that incorporates the current date and random seed as part of the file name.
+directory with the random seed in the file name.
 }
 \examples{
 \dontrun{

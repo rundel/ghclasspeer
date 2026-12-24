@@ -12,7 +12,7 @@
 #'
 #' `peer_roster_create` creates data frame of random assignments of author files to
 #' reviewers. By default, the output is saved to a `.csv` file in the current working
-#' directory that incorporates the current date and random seed as part of the file name.
+#' directory with the random seed in the file name.
 #'
 #' @param n_rev Numeric. Number of reviews per user. Must be larger than zero and smaller
 #' than the number of users.
@@ -36,11 +36,13 @@
 #'
 #' @export
 #'
-peer_roster_create = function(n_rev, user, seed = NULL, write_csv = TRUE, dir = NULL) {
+peer_roster_create = function(n_rev, user, seed = NULL, write_csv = TRUE, dir = ".") {
   ghclass::arg_is_chr(user)
-  ghclass::arg_is_chr(dir, allow_null = TRUE)
-  ghclass::arg_is_pos_int(n_rev)
-  ghclass::arg_is_pos_int_scalar(seed, allow_null = TRUE) #fails now
+  ghclass::arg_is_chr_scalar(dir, allow_null = TRUE)
+  ghclass::arg_is_pos_int_scalar(n_rev)
+  ghclass::arg_is_pos_int_scalar(seed, allow_null = TRUE)
+  ghclass::arg_is_lgl_scalar(write_csv)
+  peer_check_users(user)
 
   if (!(length(user) > 1)) {
     ghclass::cli_stop("{.field user} must contain more than one user name.")
@@ -64,32 +66,16 @@ peer_roster_create = function(n_rev, user, seed = NULL, write_csv = TRUE, dir = 
   }
 
   withr::with_seed(seed, {
-    j = sample(2:length(user), n_rev)
-
-    # Randomizing user names to avoid clustering
-    user_random = paste0("aut", sample(1:length(user), length(user)))
+    j = sample.int(length(user) - 1L, n_rev) + 1L
+    ids = sample.int(length(user))
   })
 
-  res = purrr::map(j, ~ latin_square(.x, length(user)))
-
-
-  df_sort = tibble::tibble(user = user,
-                           user_random = user_random)[order(as.numeric(sub("[aA-zZ]+", "", user_random))),]
-
-  df_tmp = purrr::set_names(
-    if (length(user) > 2) {
-      out = purrr::map_dfc(res, ~ df_sort[['user_random']][.x])
-    } else {
-      # if length(user) == 2, will always res = c(2, 1)
-      out = tibble::tibble(rev(user_random))
-    },
-    paste0("rev", 1:n_rev)
-  )
-
-  res_df = tibble::as_tibble(cbind(df_sort, df_tmp))
-  attr(res_df, "seed") <- seed
-  attr(res_df, "username") <- user
-  attributes(res_df)
+  res_df = tibble::tibble(user = user[order(ids)], user_random = paste0("aut", seq_along(user)))
+  for (i in seq_along(j)) {
+    res_df[[paste0("rev", i)]] = res_df$user_random[latin_square(j[i], length(user))]
+  }
+  attr(res_df, "seed") = seed
+  attr(res_df, "username") = user
 
   if (write_csv) {
     fname = glue::glue("roster_seed{seed}.csv")

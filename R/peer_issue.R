@@ -31,7 +31,7 @@ peer_issue_label_create = function(repo) {
         error = NA
       } else {
         created = FALSE
-        error = res[["error"]][["headers"]][["status"]]
+        error = conditionMessage(res[["error"]])
       }
       tibble::tibble(
         repo = repo,
@@ -96,19 +96,50 @@ peer_issue_label_apply_msg = function(label_df) {
   )
 }
 
-peer_issue_create = function(out, title, step = c("review", "rating"),
-                             org, prefix, suffix, branch = NULL) {
-  ghclass::arg_is_chr_scalar(step, prefix, suffix, org, title)
+peer_issue_opening = function(step) {
+  if (step == "review") {
+    "Your peers' assignments have been added to this review repository."
+  } else {
+    "The feedback from your peers has been added to your repository."
+  }
+}
+
+peer_pending_repos = function(repos, title, step, overwrite) {
+  if (overwrite) cli::cli_abort("Cannot combine {.arg resume} with {.arg overwrite}.")
+  # repo_issues() returns zero rows both for a failed read and an empty list.
+  purrr::keep(unique(repos), function(repo) {
+    issues = ghclass::ghclass_api_v3_req(
+      endpoint = "GET /repos/:owner/:repo/issues", state = "all", limit = Inf,
+      owner = ghclass::get_repo_owner(repo), repo = ghclass::get_repo_name(repo)
+    )
+    if (!is.list(issues) || is.null(issues)) {
+      cli::cli_abort("Could not verify existing issues in {.val {repo}}.")
+    }
+    !any(purrr::map_lgl(issues, function(issue) {
+      if (!is.null(issue$pull_request)) return(FALSE)
+      if (!identical(issue$title, title)) return(FALSE)
+      if (!isTRUE(startsWith(as.character(issue$body), peer_issue_opening(step)))) {
+        cli::cli_abort("Inspect the existing {.val {title}} issue in {.val {repo}} before resuming.")
+      }
+      TRUE
+    }))
+  })
+}
+
+peer_issue_create = function(out, title, step,
+                             assignees, branch = NULL) {
+  ghclass::arg_is_chr_scalar(step, title)
   ghclass::arg_is_chr_scalar(branch, allow_null = TRUE)
 
   if (is.null(out[['repo']])) {
-    cli::cli_alert_danger("Skipping issue creation: no files found for any repositories.")
+    return(invisible(NULL))
   }
 
   url_branch = if (is.null(branch)) "HEAD" else branch
 
-  purrr::walk(
-    unique(out[['repo']]),
+  repos = unique(out[["repo"]])
+  bodies = purrr::map_chr(
+    repos,
     function(r) {
       sub = out[out[['repo']] == r, ]
 
@@ -119,29 +150,25 @@ peer_issue_create = function(out, title, step = c("review", "rating"),
       )
 
       if (step == "review") {
-        body = peer_issue_body_review(sub = sub, url_start = url_start)
-        labels = c(":pencil: Complete review")
-      } else if (step == "rating") {
-        body = peer_issue_body_rating(sub = sub, url_start = url_start)
-        labels = c(":mag: Inspect review")
+        peer_issue_body_review(sub, url_start)
+      } else {
+        peer_issue_body_rating(sub, url_start)
       }
-
-      assignee = peer_repo_get_user(
-        repo = r,
-        org = org,
-        prefix = prefix,
-        suffix = suffix
-      )
-
-      ghclass::issue_create(
-        repo = r,
-        title = title,
-        body = body,
-        labels = labels,
-        assignees = assignee
-      )
     }
   )
+  label = if (step == "review") ":pencil: Complete review" else ":mag: Inspect review"
+  results = ghclass::issue_create(
+    repo = repos, title = title, body = bodies, labels = label,
+    assignees = as.list(unname(assignees[repos]))
+  )
+  failed = purrr::map_lgl(results, function(x) is.list(x) && ghclass::failed(x))
+  if (any(failed)) {
+    cli::cli_abort(c(
+      "Failed to create issues in {.val {repos[failed]}}.",
+      "i" = "Fix the issue error and rerun with {.code resume = TRUE} to verify existing files and retry notifications."
+    ))
+  }
+  invisible(repos)
 }
 
 
@@ -168,8 +195,8 @@ peer_issue_body_review = function(sub, url_start) {
     }
   )
 
-  glue::glue(
-    "Your peers' assignments have been added to this review repository.\n\n",
+  paste0(
+    peer_issue_opening("review"), "\n\n",
     "To start the review process, please clone the review repository as a new Version Control Project in RStudio to your local machine. Don't forget to commit and push your work when you are done.\n\n",
     'After you cloned the review repository, please complete the following tasks for each of the authors:\n\n',
     paste(rev_txt, collapse = "\n\n"),
@@ -201,7 +228,7 @@ issue_txt_complete_review = function(sub, aut, url_start) {
 }
 
 
-peer_issue_body_rating = function(sub, url_start = url_start) {
+peer_issue_body_rating = function(sub, url_start) {
   rev = unique(sub[['target_folder']])
 
   rev_txt = purrr::map_chr(
@@ -229,8 +256,8 @@ peer_issue_body_rating = function(sub, url_start = url_start) {
     }
   )
 
-  glue::glue(
-    "The feedback from your peers has been added to your repository.\n\n",
+  paste0(
+    peer_issue_opening("rating"), "\n\n",
     "To finish the assignment, please pull changes into your assignment repository and complete the tasks below. Don't forget to commit and push your work when you are done.\n\n",
     paste(rev_txt, collapse = "\n\n"),
     "\n\n\n",
@@ -238,7 +265,7 @@ peer_issue_body_rating = function(sub, url_start = url_start) {
   )
 }
 
-issue_txt_diff = function(sub, rev, url_start = url_start) {
+issue_txt_diff = function(sub, rev, url_start) {
   tmp = sub[sub[['category']] == "assignment" & sub[['target_folder']] == rev,]
 
   diff_txt = purrr::map_chr(
@@ -248,6 +275,9 @@ issue_txt_diff = function(sub, rev, url_start = url_start) {
       if (!is.na(tmp[['commit_sha']][z])) {
         commit_url = paste0(url_start[['commit']], tmp[['commit_sha']][z])
         glue::glue("- [ ] Review changes suggested for [{path_txt}]({commit_url}).")
+      } else if (isTRUE(tmp[["previous_edit"]][z])) {
+        blob_url = paste0(url_start[['blob']], tmp[['path']][z])
+        glue::glue("- [ ] Review changes suggested for [{path_txt}]({blob_url}).")
       } else {
         blob_url = paste0(url_start[['blob']], tmp[['path']][z])
         glue::glue("- [ ] No direct edits were made to [{path_txt}]({blob_url}).")
@@ -257,7 +287,7 @@ issue_txt_diff = function(sub, rev, url_start = url_start) {
   paste(diff_txt, collapse = "\n")
 }
 
-issue_txt_read_review = function(sub, rev, url_start = url_start) {
+issue_txt_read_review = function(sub, rev, url_start) {
   tmp = sub[sub[['category']] == "review" & sub[['target_folder']] == rev,]
 
   if (nrow(tmp) > 0) {
@@ -269,7 +299,7 @@ issue_txt_read_review = function(sub, rev, url_start = url_start) {
 }
 
 
-issue_txt_complete_rating = function(sub, rev, url_start = url_start) {
+issue_txt_complete_rating = function(sub, rev, url_start) {
   tmp = sub[sub[['category']] == "rating" &
               sub[['target_folder']] == rev,]
 

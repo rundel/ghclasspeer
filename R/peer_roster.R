@@ -15,7 +15,7 @@ peer_roster_process.character = function(roster) {
   if (!fs::file_exists(roster))
     ghclass::cli_stop("Cannot locate file {.file {roster}}")
 
-  df = readr::read_csv(roster, col_types = readr::cols())
+  df = readr::read_csv(roster, col_types = readr::cols(.default = "c"), na = "")
   peer_roster_process(df)
 }
 
@@ -30,7 +30,26 @@ peer_roster_process.data.frame = function(roster) {
     ghclass::cli_stop("Peer review roster did not have the expected format (please see {.fun peer_roster_create}'s documentation for details).")
   }
 
+  peer_check_users(roster$user)
+  ids = roster$user_random
+  cols = grep("^rev[0-9]+$", names(roster), value = TRUE)
+  if (!is.character(ids) || anyNA(ids) || any(!nzchar(trimws(ids))) ||
+      anyDuplicated(tolower(ids)) || any(grepl("[/\\\\]", ids) | ids %in% c(".", ".."))) {
+    ghclass::cli_stop("Each author needs a unique, nonempty folder name in {.field user_random}.")
+  }
+  reviewers = as.matrix(roster[cols])
+  if (any(!reviewers %in% ids) || any(reviewers == ids) ||
+      any(apply(reviewers, 1, anyDuplicated) > 0)) {
+    ghclass::cli_stop("Reviewers must be distinct roster IDs other than the author's own ID.")
+  }
   roster
+}
+
+peer_check_users = function(user) {
+  if (!is.character(user) || !length(user) || anyNA(user) || any(!nzchar(trimws(user))) ||
+      anyDuplicated(tolower(user)) || any(grepl("[/\\\\]", user) | user %in% c(".", ".."))) {
+    ghclass::cli_stop("Supply unique, nonempty GitHub user names.")
+  }
 }
 
 
@@ -70,19 +89,23 @@ peer_roster_expand = function(org, roster, prefix = "", suffix = "",
 }
 
 peer_roster_format_cols = function(org, roster, prefix, suffix, prefix_review, suffix_review) {
-  purrr::map_dfr(
-    roster[["user"]],
-    function(x) {
-      tibble::tibble(
-        aut = x,
-        aut_random = as.character(roster[["user_random"]][roster[["user"]] == x]),
-        repo_aut = paste0(org, "/", prefix, x, suffix),
-        rev = peer_get_rev(x, roster, "rev"),
-        rev_random = peer_get_rev(x, roster, "rev_random"),
-        rev_no = peer_get_rev(x, roster, "rev_no"),
-        repo_rev = paste0(org, "/", prefix, rev, suffix),
-        repo_rev_review = paste0(org, "/", prefix_review, rev, suffix_review),
-      )
-    }
+  cols = grep("^rev[0-9]+$", names(roster), value = TRUE)
+  rows = rep(seq_len(nrow(roster)), each = length(cols))
+  reviewers = as.vector(t(as.matrix(roster[cols])))
+  aut = roster$user[rows]
+  rev = roster$user[match(reviewers, roster$user_random)]
+  result = tibble::tibble(
+    aut = aut,
+    aut_random = roster$user_random[rows],
+    repo_aut = paste0(org, "/", prefix, aut, suffix),
+    rev = rev,
+    rev_random = reviewers,
+    rev_no = rep(cols, nrow(roster)),
+    repo_rev = paste0(org, "/", prefix, rev, suffix),
+    repo_rev_review = paste0(org, "/", prefix_review, rev, suffix_review)
   )
+  if (any(tolower(result$repo_aut) %in% tolower(result$repo_rev_review))) {
+    cli::cli_abort("Author and review repository names overlap. Choose a different prefix or suffix.")
+  }
+  result
 }

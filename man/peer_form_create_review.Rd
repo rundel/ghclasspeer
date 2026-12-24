@@ -27,7 +27,7 @@ peer_form_create_review(
 
 \item{overwrite}{Logical. Should existing file or files with same name be overwritten, defaults to \code{FALSE}.}
 
-\item{double_blind}{Logical. If \code{double_blind = TRUE}, the YAML will contain an \code{author} field, defaults to \code{TRUE}.}
+\item{double_blind}{Logical. If \code{double_blind = FALSE}, the YAML will contain an \code{author} field, defaults to \code{TRUE}.}
 }
 \description{
 \code{peer_form_create_review} creates blank feedback forms for reviewers based on the user-specified number of questions.

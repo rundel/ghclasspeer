@@ -16,42 +16,6 @@ latin_square = function(j, n) {
   (((i - 1) + (j - 1)) %% n) + 1
 }
 
-
-
-
-# Grab reviewer for author
-peer_get_rev = function(aut, roster, out = c("rev", "rev_random", "rev_no")) {
-  out = match.arg(out)
-
-  m = seq_len(length(names(roster)[grepl("^rev[0-9]+$", names(roster))]))
-
-  rev_random = as.character(roster[roster[["user"]] == aut, paste0("rev", m)])
-  rev = roster[["user"]][purrr::map_int(rev_random, ~ which(roster[["user_random"]] == .x))]
-  rev_no = names(roster)[purrr::map_int(rev_random, ~ which(roster[roster[["user"]] == aut, ] == .x))]
-
-  if (out == "rev") {
-    rev
-  } else if (out == "rev_random") {
-    rev_random
-  } else if (out == "rev_no") {
-    rev_no
-  }
-}
-
-
-
-
-
-
-format_folder = function(folder, path) {
-  if (!is.null(folder)) {
-    paste0(folder, "/", path)
-  } else {
-    path
-  }
-}
-
-
 peer_file_place = function(repo_files, target_repo, folder, file, message, branch, verbose, overwrite) {
   grid = tidyr::expand_grid(folder = folder, file = file)
   purrr::pwalk(
@@ -67,7 +31,7 @@ peer_file_place = function(repo_files, target_repo, folder, file, message, branc
           sha = NULL
         }
 
-        peer_repo_put_file(
+        result = peer_repo_put_file(
           repo = target_repo,
           path = gh_path,
           content = ghclass::read_bin_file(file),
@@ -76,6 +40,9 @@ peer_file_place = function(repo_files, target_repo, folder, file, message, branc
           verbose = verbose,
           sha = sha
         )
+        if (!ghclass::succeeded(result)) {
+          cli::cli_abort("Failed to upload {.file {gh_path}} to {.val {target_repo}}.", parent = result$error)
+        }
       } else {
         cli::cli_alert_danger( paste(
           'Failed to add {.val {gh_path}} to {.val {target_repo}}: already exists.',
@@ -87,238 +54,94 @@ peer_file_place = function(repo_files, target_repo, folder, file, message, branc
 }
 
 
-local_path_content_grab = function(local_path = NULL, check_rmd = TRUE) {
-  ghclass::arg_is_chr(local_path, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(check_rmd)
+peer_local_form = function(path) {
+  if (is.null(path)) return(list())
+  if (!fs::is_file(path) || tolower(fs::path_ext(path)) != "rmd") {
+    cli::cli_abort("Expected an existing R Markdown form at {.file {path}}.")
+  }
+  stats::setNames(list(ghclass::read_bin_file(path)), basename(path))
+}
 
-  purrr::map(
-    local_path,
-    function(local_path) {
-      if (!is.null(local_path)) {
-        file_status = fs::file_exists(local_path)
-        if (!file_status)
-          ghclass::cli_stop("Unable to locate the following file: {.file {local_path}}")
+peer_files = function(repos, branch) {
+  repos = unique(repos)
+  stats::setNames(purrr::map(repos, function(repo) {
+    ghclass::repo_files(repo, branch = branch)
+  }), repos)
+}
 
-        if (check_rmd & (tolower(fs::path_ext(local_path)) == "rmd")) {
-          list(
-            content = readChar(local_path, file.info(local_path)[['size']]),
-            path = fs::path_file(local_path)
-          )
-        } else {
-          ghclass::cli_stop("{.field local_path} must be an {.file .Rmd} file.")
-        }
-      }
+repo_files_select = function(files, exclude_pattern) {
+  paths = files[["path"]][files[["type"]] == "blob"]
+  paths = paths[!grepl("/", paths)]
+  if (!length(exclude_pattern)) return(paths)
+  paths[!grepl(paste(utils::glob2rx(exclude_pattern), collapse = "|"), paths)]
+}
+
+peer_download = function(repo, files, paths, branch, folder = NULL, strict = FALSE) {
+  out = list()
+  for (name in paths) {
+    path = if (is.null(folder)) name else paste0(folder, "/", name)
+    if (!path %in% files[["path"]]) {
+      if (strict) cli::cli_abort("Cannot resume. Missing {.file {path}} in {.val {repo}}.")
+      cli::cli_warn("Missing {.file {path}} in {.val {repo}}.")
+      next
     }
-  )
-}
-
-
-# subset repository files
-repo_files_select = function(repo, repo_files = NULL, exclude_pattern, branch) {
-  ghclass::arg_is_chr_scalar(repo, branch)
-  ghclass::arg_is_chr(exclude_pattern, allow_null = T)
-
-  if (is.null(repo_files)) {
-    repo_files = ghclass::repo_files(repo = repo, branch = branch)
+    value = ghclass::repo_get_file(repo, path, branch = branch, include_details = FALSE)
+    if (is.null(value)) cli::cli_abort("Failed to download {.file {path}} from {.val {repo}}.")
+    out[[name]] = value
   }
-
-  sub = repo_files[['type']] == "blob" #& !grepl("/", repo_files[['path']])]
-  path = repo_files[['path']][sub]
-
-  rx_exclude_pattern = paste(utils::glob2rx(exclude_pattern), collapse = "|")
-  path[!grepl(rx_exclude_pattern, path)]
-}
-
-format_commit_output = function(res = NULL, target_files = NULL, target_repo, target_path,
-                                target_folder, category, changed = NA) {
-  ghclass::arg_is_chr_scalar(target_repo, target_path, target_folder, category)
-  ghclass::arg_is_lgl_scalar(changed, allow_na = TRUE)
-
-  if (is.null(res) & !is.null(target_files)) {
-    mode = target_files[["mode"]]
-    type = target_files[["type"]]
-    sha = target_files[["sha"]]
-    size = target_files[["size"]]
-    url = target_files[["url"]]
-    added = FALSE
-    commit_sha = NA
-  } else if (!is.null(res) & ghclass::succeeded(res)) {
-    # mode = 100644 & type = "blob" is added manually to reduce API calls
-    # mode = 100644 is the mode for a blob, see documentation
-    # https://developer.github.com/v3/git/trees/#create-a-tree
-    # Needed to accurately track files present on repositories
-    # Assumes that only file blobs are added to repositories
-    mode = 100644
-    type = "blob"
-    sha = res[["result"]][["content"]][["sha"]]
-    size = res[["result"]][["content"]][["size"]]
-    url = res[["result"]][["content"]][["git_url"]]
-    added = TRUE
-    commit_sha = res[["result"]][["commit"]][["sha"]]
-  } else {
-    mode = NA
-    type = NA
-    sha = NA
-    size = NA
-    url = NA
-    added = FALSE
-    commit_sha = NA
-  }
-
-  if (!is.na(changed)) {
-    changed = changed
-  }
-
-  tibble::tibble(
-    repo = target_repo,
-    path = target_path,
-    mode = as.numeric(mode),
-    type = type,
-    sha = sha,
-    size = size,
-    url = url,
-    target_folder = target_folder,
-    changed = changed,
-    added = added,
-    commit_sha = commit_sha,
-    category = category
-  )
-}
-
-peer_add_content = function(target_repo, target_folder, target_files, content,
-                            content_compare = NULL, category, message, branch, overwrite) {
-  ghclass::arg_is_chr(target_repo)
-  ghclass::arg_is_chr_scalar(category, target_folder)
-  ghclass::arg_is_chr_scalar(message, branch, allow_null = TRUE)
-  ghclass::arg_is_lgl(overwrite)
-
-  # TODO: Review to simplify nested mapping
-  out = purrr::map_dfr(
-    target_repo,
-    function(r) {
-      sub_r = target_files[target_files[['repo']] == r, ]
-
-      purrr::map_dfr(
-        content,
-        function(c) {
-          changed = NA
-
-          target_path = paste0(target_folder, "/", c[['path']])
-
-          target_exists = target_path %in% sub_r[['path']]
-
-          if (target_exists &
-              !overwrite) {
-            cli::cli_alert_danger( paste(
-                'Failed to add {.val {target_path}} to {.val {r}}: already exists.',
-                'If you want to force add this file, re-run the command with {.code overwrite = TRUE}.'
-            ) )
-
-            format_commit_output(
-              target_files = sub_r[sub_r[['path']] == target_path,],
-              target_repo = r,
-              target_path = target_path,
-              target_folder = target_folder,
-              category = category
-            )
-
-          } else {
-            if (target_exists) {
-              sha = sub_r[['sha']][sub_r[['path']] == target_path]
-            } else {
-              sha = NULL
-            }
-
-            # Compare with content_compare
-            if (!is.null(content_compare)) {
-              content_compare_path = purrr::map_chr(content_compare, "path")
-              if (length(content_compare_path) > 0) {
-                n = which(purrr::map_chr(content_compare, "path") == c[['path']])
-                changed = !isTRUE(all.equal(c[['content']][1], content_compare[[n]][['content']][1]))
-              }
-            }
-
-            if (is.na(changed) | changed) {
-              res = peer_repo_put_file(
-                repo = r,
-                path = target_path,
-                content = c[['content']][1],
-                branch = branch,
-                sha = sha
-              )
-              format_commit_output(
-                res = res,
-                target_repo = r,
-                target_path = target_path,
-                target_folder = target_folder,
-                category = category,
-                changed = changed
-              )
-            } else {
-              format_commit_output(
-                target_files = sub_r[sub_r[['path']] == target_path,],
-                target_repo = r,
-                target_path = target_path,
-                target_folder = target_folder,
-                category = category,
-                changed = changed
-              )
-            }
-          }
-        }
-      )
-    }
-  )
   out
-
 }
 
-# Extract user from a repo of format org/repo
-peer_repo_get_user = function(repo, org, prefix, suffix) {
-  tmp = sub(glue::glue("^{org}/{prefix}(review-)?"), "", repo)
-  tmp = sub(glue::glue("{suffix}(-review)?$"), "", tmp)
-  tmp
+peer_bytes = function(value) {
+  if (is.character(value)) charToRaw(value) else value
 }
 
-# Grab content of specific files on a repo; return list w content and name
-repo_path_content_grab = function(repo, path, repo_files = NULL, branch) {
-  ghclass::arg_is_chr_scalar(repo, branch)
-  ghclass::arg_is_chr(path)
-
-  # TODO: Review to simplify nested mapping
-  purrr::map(
-    path,
-    function(path) {
-      if (is.null(repo_files)) {
-        repo_files = ghclass::repo_files(repo = repo, branch = branch)
+peer_upload = function(repo, files, folder, content, category, message, branch,
+                       overwrite, originals = list(), resume = FALSE) {
+  purrr::map_dfr(names(content), function(name) {
+    path = paste0(folder, "/", name)
+    index = match(path, files[["path"]])
+    if (!is.na(index) && !overwrite && !resume) {
+      cli::cli_warn("Skipping existing {.file {path}} in {.val {repo}}.")
+      return(NULL)
+    }
+    sha = if (!is.na(index)) files[["sha"]][index]
+    original = originals[[name]]
+    value = content[[name]]
+    changed = !is.null(original) && !identical(peer_bytes(original), peer_bytes(value))
+    existing = resume && !is.na(index)
+    if (existing) {
+      current = ghclass::repo_get_file(repo, path, branch = branch, include_details = FALSE)
+      if (is.null(current)) cli::cli_abort("Could not verify {.file {path}} in {.val {repo}}.")
+      if (identical(peer_bytes(current), peer_bytes(value))) {
+        return(tibble::tibble(repo = repo, path = path, target_folder = folder,
+                              category = category, commit_sha = NA_character_, previous_edit = changed))
       }
-
-      path_exists = path %in% repo_files[['path']]
-
-      if (path_exists) {
-        res = purrr::safely(ghclass::repo_get_file)(repo = repo,
-                                           path = path,
-                                           branch = branch)
-
-        if (ghclass::succeeded(res))
-          list(content = res[['result']],
-               path = path)
-      } else {
-        list(content = NULL,
-             path = NULL)
+      if (!changed || !identical(peer_bytes(current), peer_bytes(original)) ||
+          length(sha) != 1L || is.na(sha) || !nzchar(sha)) {
+        cli::cli_abort("Cannot resume. Conflicting file {.file {path}} in {.val {repo}}.")
       }
     }
-  )
-}
-
-content_path_folder_strip = function(list, folder) {
-  purrr::map(
-    list,
-    function(x) {
-      purrr::modify_at(
-        x, .at = c("path"),
-        ~ gsub(paste0(folder, "/"), "", .x)
-      )
+    put = function(value, sha) {
+      res = peer_repo_put_file(repo, path, value, message, branch, sha)
+      if (!ghclass::succeeded(res)) {
+        cli::cli_abort(c(
+          "Failed to upload {.file {path}} to {.val {repo}}.",
+          "i" = "Resolve the error and retry with {.code resume = TRUE} to verify existing files."
+        ), parent = res$error)
+      }
+      res$result
     }
-  )
+
+    # Commit the baseline first so the issue can link to just the reviewer's edits.
+    commit_sha = NA_character_
+    if (!is.null(original) && !existing) {
+      sha = put(original, sha)$content$sha
+    }
+    if (is.null(original) || changed) {
+      commit_sha = put(value, sha)$commit$sha
+    }
+    tibble::tibble(repo = repo, path = path, target_folder = folder,
+                   category = category, commit_sha = commit_sha, previous_edit = FALSE)
+  })
 }

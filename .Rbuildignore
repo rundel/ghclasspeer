@@ -17,3 +17,5 @@ Makefile
 ^\.github$
 CLAUDE.md
 .claude/
+
+^REVIEW\.md$
