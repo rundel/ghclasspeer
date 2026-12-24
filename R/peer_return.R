@@ -2,6 +2,11 @@
 #'
 #' `peer_return()` returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via `local_path_rating`), ii) moves completed review (if specified via `form_review`) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via `path` and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
 #'
+#' The API transfer path reads regular files up to 1 MiB (1,048,576 bytes)
+#' and checks decoded byte counts before uploading them. For larger files,
+#' use [peer_sync()], [peer_stage()] and [peer_publish()]. An error can leave
+#' files from earlier transfers in place.
+#'
 #' @param org Character. Name of GitHub Organization.
 #' @param roster Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column `user` with GitHub user names of authors, a column `user_random` with randomized tokens for user names, and one or more `rev*` columns that specify review assignments as values of the vector `user_random`.
 #' @param path Character. File name or vector of file names to be included. Cannot be left empty.

@@ -63,3 +63,53 @@ test_that("assignment, return and resume preserve complete binary and text paylo
   deliver(TRUE)
   expect_identical(server$writes, writes)
 })
+
+test_that("the API path preserves nested files at the limit and preflights larger files", {
+  path = "data/large.bin"
+  bytes = raw(1024^2)
+  server = local_transfer_api(list("data/large.bin" = bytes))
+  suppressMessages(peer_assign("course", transfer_roster, path))
+  expect_identical(server$files[["bob-review"]][["aut1/data/large.bin"]], bytes)
+  for (size in c(1024^2 + 1, 101 * 1024^2)) {
+    local_mocked_bindings(
+      repo_files = function(...) tibble::tibble(path = path, type = "blob", size = size),
+      .package = "ghclass"
+    )
+    expect_error(peer_assign("course", transfer_roster, path), "peer_stage")
+  }
+  expect_length(server$reads, 2)
+  expect_length(server$writes, 2)
+  expect_length(server$issues, 2)
+})
+
+test_that("bad API responses never produce empty or truncated copies", {
+  server = local_transfer_api(list("data/work" = charToRaw("abc")))
+  local_mocked_bindings(github_api_repo_get_file = function(...) response, .package = "ghclass")
+  for (response in list(
+    list(size = 2000000, encoding = "none", content = ""),
+    list(size = 3, encoding = "none", content = ""),
+    list(size = 3, encoding = "base64"),
+    list(size = 3, encoding = "base64", content = ""),
+    list(size = 3, encoding = "base64", content = "YQ=="),
+    list(size = 3, encoding = "base64", content = "Y!WJj"),
+    mock_contents(raw())
+  )) {
+    expect_error(peer_assign("course", transfer_roster, "data/work"), "data/work.*course/amy")
+  }
+  expect_length(server$writes, 0)
+  expect_length(server$issues, 0)
+})
+
+test_that("non-files are rejected and resume also checks decoded byte counts", {
+  server = local_transfer_api(list(work = charToRaw("abc")))
+  local_mocked_bindings(
+    github_api_repo_get_file = function(...) list(size = 3, encoding = "base64", content = ""),
+    .package = "ghclass"
+  )
+  files = tibble::tibble(path = "aut1/work", type = "tree")
+  expect_error(peer_download("course/amy", files, "aut1/work", NULL), "regular file")
+  files$type = "blob"
+  expect_error(peer_upload("course/bob-review", files, "aut1", list(work = raw()),
+                           "assignment", NULL, NULL, FALSE, resume = TRUE), "Incomplete")
+  expect_length(server$writes, 0)
+})
