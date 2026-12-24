@@ -11,7 +11,8 @@ peer_form_create_rating(
   output = "github_document",
   write_rmd = TRUE,
   overwrite = FALSE,
-  allow_comment = FALSE
+  allow_comment = FALSE,
+  dir = NULL
 )
 }
 \arguments{
@@ -19,7 +20,8 @@ peer_form_create_rating(
 
 \item{title}{Character. Title of form, defaults to "Author rating form".}
 
-\item{fname}{Character. File name of RMarkdown document to be written to memory, defaults to \code{feedback_blank_rating}.}
+\item{fname}{File name or path. Spaces in the file name become underscores.
+The extension is normalized to \code{.Rmd}. Directory names are preserved.}
 
 \item{output}{Character. Output parameter for \code{.Rmd} file, defaults to \code{github_document}.}
 
@@ -28,6 +30,9 @@ peer_form_create_rating(
 \item{overwrite}{Logical. Should existing file or files with same name be overwritten, defaults to \code{FALSE}.}
 
 \item{allow_comment}{Logical. Should optional comment field be included? Defaults to \code{FALSE}.}
+
+\item{dir}{Optional existing output directory. When supplied, use a plain
+file name in \code{fname}. The default writes relative paths from the working directory.}
 }
 \description{
 \code{peer_form_create_rating} creates a short feedback form for authors to rate the feedback they got from reviewers. The rating categories are based on Reily, K. and P. Ludford Finnerty,  and L. Terveen (2009): Two Peers Are Better Than One: Aggregating Peer Reviews for Computing Assignments is Surprisingly Accurate. In \emph{Proceedings of the ACM 2009 International Conference on Supporting Group Work}. GROUP’09, May 10–13, 2009, Sanibel Island, Florida, USA.
