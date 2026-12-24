@@ -6,6 +6,12 @@
 #' Only a clean checkout matching the expected origin and revision can proceed.
 #' Interrupted local edits require inspection before retrying.
 #'
+#' @details For nested projects, give `peer_stage()` explicit relative file
+#'   paths such as `c("project/work.R", "project/data/input.csv")`. Publication
+#'   preserves these paths under the anonymous folder. It groups assignment
+#'   files in one destination commit without transferring source history.
+#'   The selected contents and filenames can still identify students.
+#'
 #' @param manifest Unmodified result of [peer_stage()] with `preview = FALSE`.
 #' @param local_root Directory managed by [peer_sync()].
 #' @param ledger Path to a private RDS progress file, unique to this publication.

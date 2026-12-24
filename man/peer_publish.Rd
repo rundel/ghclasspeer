@@ -46,3 +46,10 @@ Reuse exactly the same arguments and ledger after a failed push or issue.
 Only a clean checkout matching the expected origin and revision can proceed.
 Interrupted local edits require inspection before retrying.
 }
+\details{
+For nested projects, give \code{peer_stage()} explicit relative file
+paths such as \code{c("project/work.R", "project/data/input.csv")}. Publication
+preserves these paths under the anonymous folder. It groups assignment
+files in one destination commit without transferring source history.
+The selected contents and filenames can still identify students.
+}
