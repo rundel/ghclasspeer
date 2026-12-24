@@ -76,6 +76,16 @@ repo_files_select = function(files, exclude_pattern) {
   paths[!grepl(paste(utils::glob2rx(exclude_pattern), collapse = "|"), paths)]
 }
 
+# The text reader drops trailing NUL bytes even when no decoding error occurs.
+peer_download_bytes = function(repo, path, branch) {
+  file = ghclass::github_api_repo_get_file(repo, path, branch = branch)
+  payload = file[["content"]]
+  if (!is.character(payload) || length(payload) != 1L || is.na(payload)) {
+    cli::cli_abort("Failed to download {.file {path}} from {.val {repo}}.")
+  }
+  base64enc::base64decode(payload)
+}
+
 peer_download = function(repo, files, paths, branch, folder = NULL, strict = FALSE) {
   out = list()
   for (name in paths) {
@@ -85,9 +95,7 @@ peer_download = function(repo, files, paths, branch, folder = NULL, strict = FAL
       cli::cli_warn("Missing {.file {path}} in {.val {repo}}.")
       next
     }
-    value = ghclass::repo_get_file(repo, path, branch = branch, include_details = FALSE)
-    if (is.null(value)) cli::cli_abort("Failed to download {.file {path}} from {.val {repo}}.")
-    out[[name]] = value
+    out[[name]] = peer_download_bytes(repo, path, branch)
   }
   out
 }
@@ -111,8 +119,7 @@ peer_upload = function(repo, files, folder, content, category, message, branch,
     changed = !is.null(original) && !identical(peer_bytes(original), peer_bytes(value))
     existing = resume && !is.na(index)
     if (existing) {
-      current = ghclass::repo_get_file(repo, path, branch = branch, include_details = FALSE)
-      if (is.null(current)) cli::cli_abort("Could not verify {.file {path}} in {.val {repo}}.")
+      current = peer_download_bytes(repo, path, branch)
       if (identical(peer_bytes(current), peer_bytes(value))) {
         return(tibble::tibble(repo = repo, path = path, target_folder = folder,
                               category = category, commit_sha = NA_character_, previous_edit = changed))

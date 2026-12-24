@@ -61,7 +61,7 @@ test_that("assignment lists each repo once, keeps binary files and batches issue
       expect_null(branch)
       tibble::tibble(path = c("a.bin", "dir/private", "readme.md"), type = "blob")
     },
-    repo_get_file = function(repo, path, ...) bytes,
+    github_api_repo_get_file = function(repo, path, ...) mock_contents(bytes),
     issue_create = function(...) issues <<- list(...),
     .package = "ghclass"
   )
@@ -88,12 +88,14 @@ test_that("return uses the new baseline SHA and protects previous feedback", {
     repo_files = function(repo, branch) {
       tibble::tibble(path = c("a.R", "aut1/a.R", "aut2/a.R", "rev1/a.R"), sha = if (endsWith(repo, "-review")) "edit" else "old")
     },
-    repo_get_file = function(repo, path, ...) if (path == "a.R") "before" else "after",
+    github_api_repo_get_file = function(repo, path, ...) {
+      mock_contents(if (path == "a.R") "before" else "after")
+    },
     issue_create = function(...) issues <<- list(...),
     .package = "ghclass"
   )
   local_mocked_bindings(peer_repo_put_file = function(repo, path, content, message, branch, sha) {
-    writes[[length(writes) + 1]] <<- c(content, sha)
+    writes[[length(writes) + 1]] <<- c(rawToChar(content), sha)
     list(result = list(content = list(sha = "new"), commit = list(sha = "change")))
   })
   suppressWarnings(peer_return("org", pair, "a.R"))
@@ -118,7 +120,7 @@ test_that("a simulated cycle routes forms, unchanged files and scores through gh
       }
       if (startsWith(endpoint, "GET")) {
         reads <<- c(reads, paste(repo, path))
-        return(list(content = base64enc::base64encode(charToRaw(files[[repo]][[path]]))))
+        return(mock_contents(files[[repo]][[path]]))
       }
       if (startsWith(endpoint, "PUT")) {
         value = rawToChar(base64enc::base64decode(content))

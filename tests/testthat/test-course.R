@@ -56,7 +56,7 @@ test_that("supplemental files and issue links follow branch and anonymity settin
       }
       if (startsWith(endpoint, "GET")) {
         branches <<- c(branches, list(args$ref))
-        return(list(content = base64enc::base64encode(files[[repo]][[args$path]])))
+        return(mock_contents(files[[repo]][[args$path]]))
       }
       branches <<- c(branches, list(args$branch))
       files[[repo]][[args$path]] <<- base64enc::base64decode(args$content)
