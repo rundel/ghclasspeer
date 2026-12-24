@@ -16,6 +16,9 @@ peer_scores = function(org, roster, form, prefix, suffix, write_csv, local_root,
   tags = format_rev(prefix, suffix)
   rdf = peer_roster_format_cols(org, roster, prefix, suffix, tags$prefix_review, tags$suffix_review)
   if (rating) {
+    if (layout == "wide" && "team_members" %in% names(roster)) {
+      cli::cli_abort("Use {.code layout = 'long'} for individual ratings of team reviews.")
+    }
     repos = rdf$repo_aut
     folders = if (double_blind) rdf$rev_no else rdf$rev
     users = rdf$rev

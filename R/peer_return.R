@@ -88,6 +88,7 @@ peer_return = function(org, roster, path, form_review = NULL, local_path_rating 
     })
   })
 
-  assignees = stats::setNames(rdf$aut, rdf$repo_aut)
+  contact = if ("contact" %in% names(rdf)) rdf$contact else rdf$aut
+  assignees = stats::setNames(contact, rdf$repo_aut)
   peer_issue_create(out, title, "rating", assignees, branch)
 }
