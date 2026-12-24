@@ -69,6 +69,12 @@ peer_files = function(repos, branch) {
   }), repos)
 }
 
+peer_check_paths = function(paths) {
+  if (!length(paths) || any(!nzchar(trimws(paths))) || any(endsWith(paths, "/"))) {
+    cli::cli_abort("Supply nonempty file paths without a trailing slash.")
+  }
+}
+
 repo_files_select = function(files, exclude_pattern) {
   paths = files[["path"]][files[["type"]] == "blob"]
   paths = paths[!grepl("/", paths)]

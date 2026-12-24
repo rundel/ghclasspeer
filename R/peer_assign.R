@@ -49,6 +49,7 @@ peer_assign = function(org, roster, path = NULL, local_path_review = NULL,
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(local_path_review, message, branch, allow_null = TRUE)
   ghclass::arg_is_chr(path, allow_null = TRUE)
+  if (!is.null(path)) peer_check_paths(path)
   ghclass::arg_is_lgl_scalar(overwrite, resume)
 
   ghclass::arg_is_chr(exclude_pattern, allow_null = TRUE)

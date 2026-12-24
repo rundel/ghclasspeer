@@ -113,3 +113,25 @@ test_that("non-files are rejected and resume also checks decoded byte counts", {
                            "assignment", NULL, NULL, FALSE, resume = TRUE), "Incomplete")
   expect_length(server$writes, 0)
 })
+
+test_that("an empty automatic selection creates no folders, forms or issues", {
+  server = local_transfer_api(list("README.md" = charToRaw("excluded")))
+  form = withr::local_tempfile(fileext = ".Rmd")
+  writeLines("blank", form)
+  expect_null(peer_assign("course", transfer_roster, local_path_review = form))
+  expect_length(server$trees, 4)
+  expect_length(server$reads, 0)
+  expect_length(server$writes, 0)
+  expect_length(server$issues, 0)
+})
+
+test_that("empty explicit paths are rejected before contacting GitHub", {
+  server = local_transfer_api(list())
+  for (path in list(character(), "", "  ", c("work.R", ""), "folder/")) {
+    expect_error(peer_assign("course", transfer_roster, path), "nonempty file paths")
+    expect_error(peer_return("course", transfer_roster, path), "nonempty file paths")
+  }
+  expect_error(peer_return("course", transfer_roster, "work.R", form_review = ""),
+               "nonempty file paths")
+  expect_length(server$trees, 0)
+})
