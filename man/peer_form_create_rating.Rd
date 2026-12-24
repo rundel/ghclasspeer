@@ -12,7 +12,8 @@ peer_form_create_rating(
   write_rmd = TRUE,
   overwrite = FALSE,
   allow_comment = FALSE,
-  dir = NULL
+  dir = NULL,
+  rubric = NULL
 )
 }
 \arguments{
@@ -33,6 +34,11 @@ The extension is normalized to \code{.Rmd}. Directory names are preserved.}
 
 \item{dir}{Optional existing output directory. When supplied, use a plain
 file name in \code{fname}. The default writes relative paths from the working directory.}
+
+\item{rubric}{Optional inclusive scoring limits. Use a single pair such as
+\code{c(0, 10)} or one named pair per field, such as
+\code{list(accuracy = c(1, 5), fairness = c(1, 4))}. Pass the same rubric and the
+original template to \code{\link[=peer_score_rating]{peer_score_rating()}} to validate submissions.}
 }
 \description{
 \code{peer_form_create_rating} creates a short feedback form for authors to rate the feedback they got from reviewers. The rating categories are based on Reily, K. and P. Ludford Finnerty,  and L. Terveen (2009): Two Peers Are Better Than One: Aggregating Peer Reviews for Computing Assignments is Surprisingly Accurate. In \emph{Proceedings of the ACM 2009 International Conference on Supporting Group Work}. GROUP’09, May 10–13, 2009, Sanibel Island, Florida, USA.

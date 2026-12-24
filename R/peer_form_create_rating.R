@@ -13,6 +13,11 @@
 #' @param overwrite Logical. Should existing file or files with same name be overwritten, defaults to `FALSE`.
 #' @param allow_comment Logical. Should optional comment field be included? Defaults to `FALSE`.
 #'
+#' @param rubric Optional inclusive scoring limits. Use a single pair such as
+#'   `c(0, 10)` or one named pair per field, such as
+#'   `list(accuracy = c(1, 5), fairness = c(1, 4))`. Pass the same rubric and the
+#'   original template to [peer_score_rating()] to validate submissions.
+#'
 #' @examples
 #' \dontrun{
 #' peer_form_create_rating(c("accuracy", "fairness"))
@@ -28,9 +33,11 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
                                    output = "github_document",
                                    write_rmd = TRUE,
                                    overwrite = FALSE,
-                                   allow_comment = FALSE, dir = NULL) {
+                                   allow_comment = FALSE, dir = NULL, rubric = NULL) {
   ghclass::arg_is_chr(category)
   stopifnot(length(category) > 0, !anyDuplicated(category), all(category %in% c("helpfulness", "accuracy", "fairness")))
+
+  limits = if (is.null(rubric)) "[max. 4 points]" else peer_form_limits(category, rubric)
 
   # YAML
   yaml_txt = sprintf(
@@ -62,11 +69,11 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
     }
   )
 
-  category_txt = list(helpfulness = "`helpfulness`: \"The reviewer's feedback was constructive and helpful.\"  [max. 4 points]",
-                      accuracy = "`accuracy`: \"The reviewer's assessment accurately describes the quality of my work.\" [max. 4 points]",
-                      fairness = "`fairness`: \"The reviewer's assessment was fair.\" [max. 4 points]")
+  category_txt = list(helpfulness = "`helpfulness`: \"The reviewer's feedback was constructive and helpful.\"",
+                      accuracy = "`accuracy`: \"The reviewer's assessment accurately describes the quality of my work.\"",
+                      fairness = "`fairness`: \"The reviewer's assessment was fair.\"")
 
-  tab_txt = paste(
+  tab_txt = if (is.null(rubric)) paste(
     "| Score | Rating            |",
     "|-------|-------------------|",
     "| 1     | Strongly disagree |",
@@ -75,6 +82,10 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
     "| 4     | Strongly agree    |",
     sep = "\n"
   )
+
+  if (!is.null(rubric)) {
+    instruct_txt = paste(instruct_txt, "Use each category's lower limit for strong disagreement and upper limit for strong agreement.")
+  }
 
   if (allow_comment) {
     comment_txt = "\n---\nIf you have additional comments for the reviewer, please enter it below. Please keep your review comments constructive and professional.\n\n[Your comments go here]"
@@ -89,7 +100,7 @@ peer_form_create_rating = function(category = c("helpfulness", "accuracy", "fair
     paste(paste0(
       1:length(category),
       ". ",
-      purrr::map_chr(category, ~ paste(category_txt[which(names(category_txt) == .x)]))
+      unlist(category_txt[category]), " ", limits
     ),
     collapse = "\n\n"),
     tab_txt,
