@@ -9,6 +9,24 @@ peer_notify = function(repo, branch, step, assignee, files, marker) {
     cli::cli_abort("Invalid publication step, files or notification marker.")
   }
   tag = paste0("<!-- ghclasspeer:", step, ":", marker, " -->")
+  ref = if (is.null(branch)) "HEAD" else branch
+  root = paste0("https://github.com/", repo, "/")
+  links = list(blob = paste0(root, "blob/", ref, "/"),
+               tree = paste0(root, "tree/", ref, "/"),
+               commit = paste0(root, "commit/"))
+  if (step == "assign") {
+    title = "Assigning review"
+    label = ":pencil: Complete review"
+    body = peer_issue_body_review(files, links)
+  } else {
+    title = "Returning review"
+    label = ":mag: Inspect review"
+    body = peer_issue_body_rating(files, links)
+  }
+  peer_notify_once(repo, tag, title, body, label, assignee)
+}
+
+peer_notify_once = function(repo, tag, title, body, label, assignee, check_body = FALSE) {
   request = function(endpoint, ...) {
     tryCatch(
       ghclass::ghclass_api_v3_req(
@@ -59,22 +77,13 @@ peer_notify = function(repo, branch, step, assignee, files, marker) {
     cli::cli_abort("Multiple issues match this publication in {.val {repo}}.",
                    class = "ghclasspeer_notify_error")
   }
-  if (length(found)) return(number(found[[1]]))
-
-  ref = if (is.null(branch)) "HEAD" else branch
-  root = paste0("https://github.com/", repo, "/")
-  links = list(blob = paste0(root, "blob/", ref, "/"),
-               tree = paste0(root, "tree/", ref, "/"),
-               commit = paste0(root, "commit/"))
-  if (step == "assign") {
-    title = "Assigning review"
-    label = ":pencil: Complete review"
-    body = peer_issue_body_review(files, links)
-  } else {
-    title = "Returning review"
-    label = ":mag: Inspect review"
-    body = peer_issue_body_rating(files, links)
+  if (length(found)) {
+    if (check_body && !identical(found[[1]]$body, paste(body, tag, sep = "\n\n"))) {
+      cli::cli_abort("The existing issue in {.val {repo}} differs from the proposed summary. Inspect it before retrying.")
+    }
+    return(number(found[[1]]))
   }
+
   created = request("POST /repos/:owner/:repo/issues", title = title,
                     body = paste(body, tag, sep = "\n\n"),
                     labels = I(label), assignees = I(assignee))
