@@ -9,11 +9,15 @@
 #'
 #' @param org Character. Name of GitHub Organization.
 #' @param roster Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column `user` with GitHub user names of authors, a column `user_random` with randomized tokens for user names, and one or more `rev*` columns that specify review assignments as values of the vector `user_random`.
-#' @param path Character. File name or vector of file names to be included. If `NULL`, all files not contained in folders, except `.gitignore`, `.Rhistory`, `.Rproj`, `*.html`, `*.md`, and `*.pdf` will be moved to the reviewers' repositories.
+#' @param path Optional character vector of file paths to share. By default,
+#'   select only top-level files whose names do not begin with a dot and
+#'   do not match `exclude_pattern`. Explicit paths bypass these filters.
+#'   Hidden paths trigger a warning and are still shared when requested.
 #' @param local_path_review Character. Local file path of review feedback form to be added (must be .Rmd document), defaults to `NULL`. If `NULL`, no review form will be added to reviewers' repositories.
 #' @param prefix Character. Common repository name prefix.
 #' @param suffix Character. Common repository name suffix.
-#' @param exclude_pattern Character. File extensions of files to not be moved to reviewer repositories if `path` is `NULL`, defaults to `c(".gitignore", ".Rhistory", "*.Rproj", "*.html", "*.md", "*.pdf")`.
+#' @param exclude_pattern Character vector of filename globs to skip during
+#'   automatic selection. Use `NULL` to include all nonhidden top-level files.
 #' @param message Character. Commit message, defaults to a message describing the file.
 #' @param branch Character. Name of branch the file should be committed to. If `NULL` (the default), the repository's default branch is used.
 #' @param overwrite Logical. Whether existing files in reviewers' repositories should be overwritten, defaults to `FALSE`.
@@ -56,6 +60,7 @@ peer_assign = function(org, roster, path = NULL, local_path_review = NULL,
   tags = format_rev(prefix, suffix)
   rdf = peer_roster_expand(org, roster, prefix, suffix, tags$prefix_review, tags$suffix_review)
   form = peer_local_form(local_path_review)
+  peer_warn_hidden(c(path, names(form)))
   title = "Assigning review"
   if (resume) {
     pending = peer_pending_repos(rdf$repo_rev_review, title, "review", overwrite)

@@ -24,7 +24,7 @@ peer_return(
 
 \item{roster}{Character. Data frame or file path of roster file with author-reviewer assignments. Must contain a column \code{user} with GitHub user names of authors, a column \code{user_random} with randomized tokens for user names, and one or more \verb{rev*} columns that specify review assignments as values of the vector \code{user_random}.}
 
-\item{path}{Character. File name or vector of file names to be included. Cannot be left empty.}
+\item{path}{Character. File name or vector of file names to be included. Cannot be left empty. Explicitly selected hidden files are shared with a warning.}
 
 \item{form_review}{Character. File name of reviewer feedback form (must be .Rmd document). If \code{NULL}, no review form will be moved back to authors' repositories.}
 

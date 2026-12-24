@@ -75,9 +75,19 @@ peer_check_paths = function(paths) {
   }
 }
 
+peer_warn_hidden = function(paths) {
+  hidden = unique(paths[grepl("(^|/)[.]", paths)])
+  if (length(hidden)) {
+    cli::cli_warn(c(
+      "Explicitly selected hidden paths include {.file {hidden}}.",
+      "i" = "These files will be included. Check them for secrets and identifying information."
+    ))
+  }
+}
+
 repo_files_select = function(files, exclude_pattern) {
   paths = files[["path"]][files[["type"]] == "blob"]
-  paths = paths[!grepl("/", paths)]
+  paths = paths[!startsWith(paths, ".") & !grepl("/", paths)]
   if (!length(exclude_pattern)) return(paths)
   paths[!grepl(paste(utils::glob2rx(exclude_pattern), collapse = "|"), paths)]
 }
