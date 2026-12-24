@@ -16,7 +16,8 @@ peer_return(
   message = NULL,
   branch = NULL,
   overwrite = FALSE,
-  resume = FALSE
+  resume = FALSE,
+  strip_author = TRUE
 )
 }
 \arguments{
@@ -51,6 +52,11 @@ If a return stopped after the baseline commit, a matching baseline
 permits writing the remaining edits. Previously delivered edits link
 to the file because the original edit commit is unknown.
 This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
+
+\item{strip_author}{Match the setting used by \code{\link[=peer_assign]{peer_assign()}} when
+reconstructing the baseline. This uses the current author submission.
+If authors might edit their work after distribution, use \code{\link[=peer_stage]{peer_stage()}}
+and \code{\link[=peer_publish]{peer_publish()}} to retain the exact distributed baseline.}
 }
 \description{
 \code{peer_return()} returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via \code{local_path_rating}), ii) moves completed review (if specified via \code{form_review}) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via \code{path} and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.

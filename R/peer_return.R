@@ -24,6 +24,11 @@
 #'   to the file because the original edit commit is unknown.
 #'   This requires extra GitHub reads and cannot be combined with `overwrite`.
 #'
+#' @param strip_author Match the setting used by [peer_assign()] when
+#'   reconstructing the baseline. This uses the current author submission.
+#'   If authors might edit their work after distribution, use [peer_stage()]
+#'   and [peer_publish()] to retain the exact distributed baseline.
+#'
 #' @examples
 #' \dontrun{
 #' peer_return(org = "ghclass-test",
@@ -40,11 +45,11 @@
 #'
 peer_return = function(org, roster, path, form_review = NULL, local_path_rating = NULL, double_blind = TRUE,
                        prefix = "", suffix = "", message = NULL, branch = NULL, overwrite = FALSE,
-                       resume = FALSE) {
+                       resume = FALSE, strip_author = TRUE) {
   ghclass::arg_is_chr(path)
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(message, form_review, local_path_rating, branch, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(overwrite, resume, double_blind)
+  ghclass::arg_is_lgl_scalar(strip_author, overwrite, resume, double_blind)
 
   if (!length(path) || any(!nzchar(path))) cli::cli_abort("Supply at least one assignment path.")
   tags = format_rev(prefix, suffix)
@@ -64,6 +69,7 @@ peer_return = function(org, roster, path, form_review = NULL, local_path_rating 
     rows = rdf[rdf$repo_aut == repo, ]
     files = ghclass::repo_files(repo, branch = branch)
     originals = peer_download(repo, files, path, branch, strict = resume)
+    originals = peer_submission(originals, repo, strip_author)
     purrr::map_dfr(seq_len(nrow(rows)), function(i) {
       source = rows$repo_rev_review[i]
       folder = if (double_blind) rows$rev_no[i] else rows$rev[i]

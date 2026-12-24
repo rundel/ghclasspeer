@@ -17,7 +17,8 @@ peer_stage(
   form_review = NULL,
   local_path_rating = NULL,
   double_blind = TRUE,
-  preview = TRUE
+  preview = TRUE,
+  strip_author = TRUE
 )
 }
 \arguments{
@@ -47,10 +48,20 @@ peer_stage(
 
 \item{preview}{If \code{TRUE}, only report the plan. If \code{FALSE}, copy missing
 destinations after checking all rows. Existing files are never overwritten.}
+
+\item{strip_author}{Remove top-level \code{author} and \code{authors} fields from
+R Markdown and Quarto submission copies. Defaults to \code{TRUE}. Set to
+\code{FALSE} to retain those fields with a warning. A malformed or ambiguous
+YAML header can stop distribution. No student expressions are evaluated.
+Check filenames, prose, linked assets and other metadata separately.
+Use \code{\link[=peer_stage]{peer_stage()}} to preview changes before sharing files.}
 }
 \value{
 A tibble with the source, relative destination, source and destination
-checksums, and status for each file. Status is \code{missing} for an absent
+checksums, and status for each file. \code{input_md5} is the original checksum.
+\code{source_md5} identifies the bytes selected for distribution after any
+metadata removal. \code{redacted} flags modified copies. Author fields are
+checked on assignment only. Status is \code{missing} for an absent
 source, \code{conflict} for a different destination, \code{unchanged} for identical
 files, \code{new} for proposed copies and \code{copied} for completed copies.
 }
