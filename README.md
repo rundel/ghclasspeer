@@ -29,7 +29,16 @@ A typical peer review cycle uses these exported functions in roughly this order:
 6. `peer_return()` — return completed review feedback to authors and open rating issues.
 7. `peer_score_review()` / `peer_score_rating()` — collect scores from completed forms into a CSV.
 
-Each function is documented with `?peer_*`. GitHub operations require a configured token. See `ghclass::github_set_token()`.
+## Authentication
+
+The GitHub API uses the development version of `ghclass`. Without a
+`GITHUB_PAT` override, it calls `gh::gh_token()`, which supports the Git
+credential store. Use `gitcreds::gitcreds_set()` interactively and verify
+access with `ghclass::github_test_token()`. You can leave `GITHUB_PAT`
+unset in `.Renviron`. Keep tokens out of scripts, logs and issue reports.
+
+Cloning and pushing also require Git access to the private repositories.
+Local staging and scoring from existing snapshots work offline.
 
 ## Preview local distribution
 
