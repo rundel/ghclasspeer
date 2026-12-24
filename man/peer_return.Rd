@@ -17,7 +17,8 @@ peer_return(
   branch = NULL,
   overwrite = FALSE,
   resume = FALSE,
-  strip_author = TRUE
+  strip_author = TRUE,
+  strip_score = FALSE
 )
 }
 \arguments{
@@ -57,9 +58,21 @@ This requires extra GitHub reads and cannot be combined with \code{overwrite}.}
 reconstructing the baseline. This uses the current author submission.
 If authors might edit their work after distribution, use \code{\link[=peer_stage]{peer_stage()}}
 and \code{\link[=peer_publish]{peer_publish()}} to retain the exact distributed baseline.}
+
+\item{strip_score}{If \code{TRUE}, remove the entire top-level YAML \code{params}
+field from returned review forms only. The reviewer's R Markdown file
+remains available for scoring. The default \code{FALSE} shares those scores.
+Inspect prose, linked files and other metadata for scores before sharing.}
 }
 \description{
 \code{peer_return()} returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via \code{local_path_rating}), ii) moves completed review (if specified via \code{form_review}) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via \code{path} and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
+}
+\details{
+Use the original roster and file names throughout the cycle.
+The instructor guide walks through a sample task with \code{work.Rmd},
+\code{review.Rmd} and \code{rating.Rmd}. Resolve conflicting edits privately before
+retrying. Changing the score setting cannot remove earlier copies from
+repository history.
 }
 \examples{
 \dontrun{
