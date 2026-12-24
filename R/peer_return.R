@@ -34,6 +34,16 @@
 #'   remains available for scoring. The default `FALSE` shares those scores.
 #'   Inspect prose, linked files and other metadata for scores before sharing.
 #'
+#' @param prefer_markdown If `TRUE`, return a sibling `.md` file instead of
+#'   the reviewer's `.Rmd` when the companion is at least as recent. Each
+#'   available pair requires two latest-commit lookups on GitHub. Local
+#'   staging uses modification times, which can change during checkout.
+#'   Missing or older companions and unknown timestamps fall back to the
+#'   R Markdown source. `strip_score = TRUE` always uses the redacted source.
+#'   No code is run and no assets are copied automatically. Check freshness,
+#'   relative links, images and identifying text yourself. Continue to score
+#'   the original `.Rmd` with [peer_score_review()].
+#'
 #' @details Use the original roster and file names throughout the cycle.
 #'   The instructor guide walks through a sample task with `work.Rmd`,
 #'   `review.Rmd` and `rating.Rmd`. Resolve conflicting edits privately before
@@ -56,14 +66,14 @@
 #'
 peer_return = function(org, roster, path, form_review = NULL, local_path_rating = NULL, double_blind = TRUE,
                        prefix = "", suffix = "", message = NULL, branch = NULL, overwrite = FALSE,
-                       resume = FALSE, strip_author = TRUE, strip_score = FALSE) {
+                       resume = FALSE, strip_author = TRUE, strip_score = FALSE,
+                       prefer_markdown = FALSE) {
   ghclass::arg_is_chr(path)
   ghclass::arg_is_chr_scalar(org, prefix, suffix)
   ghclass::arg_is_chr_scalar(message, form_review, local_path_rating, branch, allow_null = TRUE)
-  ghclass::arg_is_lgl_scalar(strip_author, overwrite, resume, double_blind, strip_score)
-  if (strip_score && (is.null(form_review) || tolower(fs::path_ext(form_review)) != "rmd")) {
-    cli::cli_abort("Supply an R Markdown review form when stripping scores.")
-  }
+  ghclass::arg_is_lgl_scalar(strip_author, overwrite, resume, double_blind, strip_score,
+                            prefer_markdown)
+  companion = peer_companion(form_review, path, prefer_markdown, strip_score)
 
   if (!length(path) || any(!nzchar(path))) cli::cli_abort("Supply at least one assignment path.")
   tags = format_rev(prefix, suffix)
@@ -89,13 +99,14 @@ peer_return = function(org, roster, path, form_review = NULL, local_path_rating 
       folder = if (double_blind) rows$rev_no[i] else rows$rev[i]
       source_files = sources[[source]]
       author = rows$aut_random[i]
+      display = peer_remote_display(source, source_files, author, branch, form_review, companion)
       # Matching blob IDs let us reuse the author's bytes without a second download.
       paths = names(originals)
       original_sha = files[["sha"]][match(paths, files[["path"]])]
       review_sha = source_files[["sha"]][match(paste0(author, "/", paths), source_files[["path"]])]
       same = paths[which(original_sha == review_sha)]
       feedback = c(originals[same], peer_download(
-        source, source_files, c(setdiff(paths, same), form_review), branch, author, strict = resume
+        source, source_files, c(setdiff(paths, same), display), branch, author, strict = resume
       ))
       if (!length(feedback)) return(NULL)
       if (strip_score && form_review %in% names(feedback)) {
@@ -105,7 +116,7 @@ peer_return = function(org, roster, path, form_review = NULL, local_path_rating 
       }
       edits = peer_upload(repo, files, folder, feedback[intersect(names(feedback), path)],
                           "assignment", message, branch, overwrite, originals, resume)
-      review = peer_upload(repo, files, folder, feedback[intersect(names(feedback), form_review)],
+      review = peer_upload(repo, files, folder, feedback[intersect(names(feedback), display)],
                            "review", message, branch, overwrite, resume = resume)
       blank = peer_upload(repo, files, folder, rating, "rating", message, branch,
                           overwrite, resume = resume)

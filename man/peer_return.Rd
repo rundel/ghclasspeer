@@ -18,7 +18,8 @@ peer_return(
   overwrite = FALSE,
   resume = FALSE,
   strip_author = TRUE,
-  strip_score = FALSE
+  strip_score = FALSE,
+  prefer_markdown = FALSE
 )
 }
 \arguments{
@@ -63,6 +64,16 @@ and \code{\link[=peer_publish]{peer_publish()}} to retain the exact distributed 
 field from returned review forms only. The reviewer's R Markdown file
 remains available for scoring. The default \code{FALSE} shares those scores.
 Inspect prose, linked files and other metadata for scores before sharing.}
+
+\item{prefer_markdown}{If \code{TRUE}, return a sibling \code{.md} file instead of
+the reviewer's \code{.Rmd} when the companion is at least as recent. Each
+available pair requires two latest-commit lookups on GitHub. Local
+staging uses modification times, which can change during checkout.
+Missing or older companions and unknown timestamps fall back to the
+R Markdown source. \code{strip_score = TRUE} always uses the redacted source.
+No code is run and no assets are copied automatically. Check freshness,
+relative links, images and identifying text yourself. Continue to score
+the original \code{.Rmd} with \code{\link[=peer_score_review]{peer_score_review()}}.}
 }
 \description{
 \code{peer_return()} returns the review files from reviewers' review repositories to authors' repositories. The function i) adds empty rating form (if specified via \code{local_path_rating}), ii) moves completed review (if specified via \code{form_review}) from reviewer to author, iii) moves assignment files from reviewer to author (if specified via \code{path} and changed by reviewer), and iv) opens an issue on authors' repositories informing them about the added files.
