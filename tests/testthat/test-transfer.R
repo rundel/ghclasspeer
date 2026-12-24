@@ -167,3 +167,29 @@ test_that("explicit local staging warns on hidden paths and preserves the select
   expect_true(all(endsWith(manifest$destination, "/data/.hidden")))
   expect_true(all(manifest$status == "new"))
 })
+
+test_that("transfer reads scale with submissions plus edited copies", {
+  roster = data.frame(user = c("amy", "bob", "cy"), user_random = c("aut1", "aut2", "aut3"),
+                      rev1 = c("aut2", "aut3", "aut1"), rev2 = c("aut3", "aut1", "aut2"),
+                      stringsAsFactors = FALSE)
+  submission = list("work.R" = charToRaw("submission"), "data.bin" = as.raw(0:255))
+  server = local_transfer_api(submission)
+  server$files$cy = submission
+  server$files[["cy-review"]] = list()
+  originals = as.vector(outer(roster$user, names(submission), paste, sep = "/"))
+  suppressMessages(peer_assign("course", roster))
+  expect_identical(sort(server$trees), sort(names(server$files)))
+  expect_identical(sort(server$reads), sort(originals))
+  expect_length(server$writes, 12)
+  expect_length(server$issues, 3)
+
+  server$trees = server$reads = server$writes = server$issues = character()
+  server$files[["bob-review"]][["aut1/work.R"]] = charToRaw("suggestion")
+  suppressMessages(peer_return("course", roster, names(submission)))
+  expect_identical(sort(server$trees), sort(names(server$files)))
+  expect_identical(sort(server$reads), sort(c(originals, "bob-review/aut1/work.R")))
+  expect_length(server$writes, 13)
+  expect_length(server$issues, 3)
+  expect_identical(server$files$amy[["rev1/work.R"]], charToRaw("suggestion"))
+  expect_identical(server$files$amy[["rev2/work.R"]], submission[["work.R"]])
+})
